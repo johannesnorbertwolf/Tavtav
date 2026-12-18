@@ -183,6 +183,42 @@ final class RouteChoiceTests: XCTestCase {
         XCTAssertEqual(s.currentPlayer, .black)
     }
 
+    func testOccupiedMidpointCanMoveFirstWhenResultMatchesACompoundMove() {
+        let white = [5: 1, 8: 1, 24: 13]
+        let black = [13: 2, 1: 13]
+        let reverse = session(white: white, black: black, dice: (2, 3))
+
+        reverse.selectPoint(8)
+        XCTAssertTrue(reverse.validTargets.contains(10), "the checker already on 8 can use the 2")
+        reverse.commitHalfMove(from: 8, to: 10)
+        XCTAssertEqual(reverse.moveBuilder.built.map { [$0.from.position, $0.to.position] }, [[8, 10]])
+        reverse.selectPoint(5)
+        XCTAssertTrue(reverse.validTargets.contains(8), "the remaining 3 can refill point 8")
+        reverse.commitHalfMove(from: 5, to: 8)
+        XCTAssertEqual(reverse.record.plies.last?.halfMoves, [[8, 10], [5, 8]])
+
+        let forward = session(white: white, black: black, dice: (2, 3))
+        forward.commitHalfMove(from: 5, to: 8)
+        forward.commitHalfMove(from: 8, to: 10)
+        XCTAssertEqual(forward.record.plies.last?.halfMoves, [[5, 8], [8, 10]])
+        XCTAssertEqual(stacks(reverse), stacks(forward))
+    }
+
+    func testRemotePreviewPlaysOccupiedMidpointFirst() {
+        let s = GameSession(startingPlayer: .white, config: GameConfig(variant: GameVariants.portes),
+                            animationTimings: .off)
+        PortesVariant.setPosition(on: s.game.board, white: [5: 1, 8: 1, 24: 13], black: [13: 2, 1: 13])
+        XCTAssertTrue(s.showRemoteTurn(plyIndex: 0, die1: 2, die2: 3, halfMoves: [[8, 10]]))
+        XCTAssertEqual(s.remoteTurnHalfMoves, [[8, 10]])
+        XCTAssertEqual(whiteAt(s, 8), 0)
+        XCTAssertEqual(whiteAt(s, 10), 1)
+        let finished = PlyRecord(die1: 2, die2: 3, halfMoves: [[8, 10], [5, 8]])
+        XCTAssertTrue(s.applyRemoteMove(finished))
+        XCTAssertEqual(s.record.plies.last?.halfMoves, finished.halfMoves)
+        XCTAssertEqual(whiteAt(s, 8), 1)
+        XCTAssertEqual(whiteAt(s, 5), 0)
+    }
+
     // ── Doubles ───────────────────────────────────────────────────────────────
 
     /// One checker 2, 3 and 4 steps of a double in one gesture; a blot on the way is hit

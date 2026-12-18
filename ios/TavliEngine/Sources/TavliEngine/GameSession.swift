@@ -1009,7 +1009,7 @@ public final class GameSession: ObservableObject {
 
     private func beginTurn() {
         if handicap != nil { clearHint() }
-        legalMoves = game.variant.legalMoves(on: game.board, color: game.currentPlayer, dice: game.dice)
+        legalMoves = game.variant.legalMovePaths(on: game.board, color: game.currentPlayer, dice: game.dice)
 
         guard !legalMoves.isEmpty else {
             // Forced pass: no legal moves, advance the turn.
@@ -2211,7 +2211,7 @@ public final class GameSession: ObservableObject {
                 for hm in moveBuilder.built.reversed() { game.variant.undoHalfMove(hm, on: game.board) }
             }
             game.dice.set(d1, d2)
-            legalMoves = game.variant.legalMoves(on: game.board, color: game.currentPlayer, dice: game.dice)
+            legalMoves = game.variant.legalMovePaths(on: game.board, color: game.currentPlayer, dice: game.dice)
             moveBuilder = MoveBuilder(legalMoves: legalMoves, board: game.board, die1: d1, die2: d2)
             clearSelection()
             selectableSources = []

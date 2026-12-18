@@ -12,6 +12,11 @@ detail. The SwiftUI rendering layer is documented separately under
 **SwiftUI-free** (only `Combine` for `ObservableObject`) and fully exercised by `swift test`,
 so the game flow is validated without a simulator.
 
+- **Playable Portes routes.** The AI's `legalMoves` keeps one route per final position.
+  Human turns and live online previews use `legalMovePaths`, which retains routes
+  that end at the same position. If both A and B have checkers, a legal B→C can then
+  come before A→B even when the AI stores an A→C route through another point.
+  The same generator checks bar entry, bearing off and the number and order of dice.
 - **`MoveBuilder`** incrementally composes a full `Move` from half-moves. It holds
   `activeMoves` (legal `Move`s still consistent with what's been picked) + `built: [HalfMove]`,
   and a **read-only reference to the live `GameBoard`** (it reads occupancy to decide

@@ -36,6 +36,10 @@ public protocol GameVariant: Sendable {
     /// results back to the live move list by index).
     func legalMoves(on board: GameBoard, color: Color, dice: Dice) -> [Move]
 
+    /// Legal routes for step-by-step play. Variants that collapse equivalent final
+    /// positions for search can keep distinct paths here for taps, drags and previews.
+    func legalMovePaths(on board: GameBoard, color: Color, dice: Dice) -> [Move]
+
     /// Apply / reverse one half-move in place. `undoHalfMove` must exactly restore
     /// the position `applyHalfMove` started from.
     func applyHalfMove(_ halfMove: HalfMove, on board: GameBoard)
@@ -111,6 +115,10 @@ public protocol GameVariant: Sendable {
 }
 
 public extension GameVariant {
+    func legalMovePaths(on board: GameBoard, color: Color, dice: Dice) -> [Move] {
+        legalMoves(on: board, color: color, dice: dice)
+    }
+
     var maxPoints: Int { 1 }
     var randomStartingPlayer: Bool { false }
     var endsOnlyByMoverWin: Bool { true }

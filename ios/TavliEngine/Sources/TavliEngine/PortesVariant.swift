@@ -59,6 +59,11 @@ public struct PortesVariant: GameVariant {
         return gen.moves(dice.die1.value, dice.die2.value)
     }
 
+    public func legalMovePaths(on board: GameBoard, color: Color, dice: Dice) -> [Move] {
+        var gen = PortesMoveGenerator(board: board, color: color, preservePaths: true)
+        return gen.moves(dice.die1.value, dice.die2.value)
+    }
+
     public func applyHalfMove(_ halfMove: HalfMove, on board: GameBoard) {
         let c = halfMove.color
         let src = halfMove.from.position, dst = halfMove.to.position
@@ -154,15 +159,17 @@ struct PortesMoveGenerator {
 
     private let board: GameBoard
     private let color: Color
+    private let preservePaths: Bool
     private var q = [Int](repeating: 0, count: 26)
     private var found: [Entry] = []
     private var foundKeys = Set<[Int8]>()
     private var best = 0
     private var halves: [(Int, Int)] = []
 
-    init(board: GameBoard, color: Color) {
+    init(board: GameBoard, color: Color, preservePaths: Bool = false) {
         self.board = board
         self.color = color
+        self.preservePaths = preservePaths
         let p = PortesVariant.signedSlots(board).p
         if color.isWhite {
             for r in 0...25 { q[r] = p[25 - r] }
@@ -176,9 +183,12 @@ struct PortesMoveGenerator {
         let n = halves.count
         if n < best { return }
         if n > best { best = n; found.removeAll(); foundKeys.removeAll() }
-        var key = q.map { Int8($0) }
-        key.append(Int8(n == 1 ? dieIfSingle : 0))
-        if foundKeys.insert(key).inserted { found.append(Entry(die: dieIfSingle, halves: halves)) }
+        if !preservePaths {
+            var key = q.map { Int8($0) }
+            key.append(Int8(n == 1 ? dieIfSingle : 0))
+            guard foundKeys.insert(key).inserted else { return }
+        }
+        found.append(Entry(die: dieIfSingle, halves: halves))
     }
 
     private func steps(_ d: Int, _ outside: Int, _ maxSrc: Int) -> [(Int, Int)] {
