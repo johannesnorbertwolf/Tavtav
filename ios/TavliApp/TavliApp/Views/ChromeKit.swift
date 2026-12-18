@@ -107,7 +107,8 @@ struct ChromeButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(ChromeType.callout.bold())
-            .lineLimit(1)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .modifier(ChromeButtonPadding())
             .background(fill(pressed: configuration.isPressed))
@@ -163,7 +164,8 @@ extension View {
     func chromeSecondaryButtonSurface() -> some View {
         self
             .font(ChromeType.callout.bold())
-            .lineLimit(1)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .modifier(ChromeButtonPadding())
             .background(ChromeKit.secondaryFill)
             .foregroundStyle(ChromeTheme.ink)
@@ -217,20 +219,15 @@ extension EnvironmentValues {
     }
 }
 
-/// A row that falls back to a column when it doesn't fit the width — on compact
-/// screens only (#109); on iPad it is exactly an `HStack`.
+/// A row that falls back to a column when its labels need more room (#369).
 struct AdaptiveRow<Content: View>: View {
     var spacing: CGFloat
     @ViewBuilder var content: Content
 
     var body: some View {
-        if ChromeType.isCompact {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: spacing) { content }
-                VStack(spacing: spacing) { content }
-            }
-        } else {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: spacing) { content }
+            VStack(spacing: spacing) { content }
         }
     }
 }

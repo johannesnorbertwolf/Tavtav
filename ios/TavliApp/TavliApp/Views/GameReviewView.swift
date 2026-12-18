@@ -535,7 +535,6 @@ struct GameReviewView: View {
             Spacer(minLength: 0)
             if !drillScopes.isEmpty {
                 drillButton(fullWidth: false)
-                    .fixedSize()
             }
         }
     }
@@ -1172,8 +1171,8 @@ private struct ReviewPageSwitch: View {
             label
                 .font(ChromeType.callout.weight(selected ? .semibold : .regular))
                 .foregroundStyle(ChromeTheme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .background(

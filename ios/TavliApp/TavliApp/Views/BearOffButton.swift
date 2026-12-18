@@ -37,8 +37,8 @@ struct BearOffButton: View {
                 Text("Bear off")
                     .font(ChromeType.callout.bold())
                     .foregroundStyle(ChromeTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
         }

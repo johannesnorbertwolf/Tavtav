@@ -1155,7 +1155,7 @@ private struct DrillCard: View {
 
     @ViewBuilder
     private var cardActions: some View {
-        HStack(spacing: 16) {
+        AdaptiveRow(spacing: 16) {
             if solved || showingSolution {
                 // Solved (#346) or the solution shown: the result stays on the board and
                 // the player moves on with Next.
@@ -1184,7 +1184,10 @@ private struct DrillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.callout.bold())
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18).padding(.vertical, 9)
+            .frame(minHeight: 44)
             .background(tint.opacity(configuration.isPressed ? 0.45 : 0.22))
             .cornerRadius(10)
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.6), lineWidth: 1))

@@ -702,7 +702,7 @@ never drops below 0.72 ink opacity.
   `cardRadius` corners, a 1 px `cardEdge` border (clear in light, #191), soft drop shadow
   (radius 10, y 3).
 - **`ChromeButton(role:fullWidth:)`** — the one button `ButtonStyle`: `ChromeType.callout`
-  bold label, 12 pt vertical padding (≥ 44 pt total), `buttonRadius` corners, whole-shape
+  bold label that wraps when space is tight (#369), 12 pt vertical padding (≥ 44 pt total), `buttonRadius` corners, whole-shape
   hit area. Roles map to **intent, not screen**: `.primary` solid amber fill + white label
   (`onAccent` label in dark; the single most important action on a surface — e.g. Done, Play Again); `.secondary`
   flat caramel tint + ink (everyday actions); `.destructive` flat brick tint + brick label
@@ -729,7 +729,7 @@ App-side helpers in `ChromeKit.swift`:
   (`ChromeLayout.fontScale(forScreen:)`: 1 on iPad, 0.86 on a phone ≈ −2…3 pt). Use
   `ChromeType.isCompact` for paddings on scrolling pages (start screen, lobby, settings,
   Full Tavli screens: 40 → 16 via `.compactPadding(_:compact:)`).
-- `AdaptiveRow` (row → column when it doesn't fit; compact only), `FitOrScroll` (content
+- `AdaptiveRow` (row → column when the labels need more room, on any device), `FitOrScroll` (content
   as is, or in a `ScrollView` when too tall), `.compactSingleLine()` (wordmarks shrink
   instead of clipping DE/NL), `.chromeSecondaryButtonSurface()` (a `Menu` label that looks
   like a secondary button).

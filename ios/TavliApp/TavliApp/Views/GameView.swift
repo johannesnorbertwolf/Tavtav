@@ -304,7 +304,7 @@ struct GameView: View {
                                           rollsForOpponent: rollsForOpponent)
                             .padding(8)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        sidePanel
+                        FitOrScroll { sidePanel }
                             .frame(width: 280)
                             .padding(.vertical, 12)
                             .padding(.trailing, 12)
@@ -768,7 +768,7 @@ struct GameView: View {
                 if let online {
                     // Online (#134): "Resign" gives up this game (on your turn), "Leave
                     // match" forfeits the whole match; in-turn controls only on your move.
-                    HStack(spacing: 12) {
+                    AdaptiveRow(spacing: 12) {
                         SurrenderButton { showResignGameConfirm = true }
                             .disabled(!online.canResignGame)
                         LeaveButton { showForfeitConfirm = true }
@@ -776,7 +776,7 @@ struct GameView: View {
                     if online.isLocalTurn { ControlsView(session: session) }
                 } else {
                     if !session.isFinishing {
-                        HStack(spacing: 12) {
+                        AdaptiveRow(spacing: 12) {
                             SaveButton(action: presentSaveDialog)
                             // Always enabled while the game runs (two players too, and while
                             // the computer moves); hidden once it is over (#74).
@@ -1392,7 +1392,7 @@ struct UndoDoneButtons: View {
     @AppStorage(SettingsKey.bearOffButton) private var bearOffButton = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        AdaptiveRow(spacing: 12) {
             if bearOffButton && !session.bearOffSources.isEmpty {
                 BearOffButton(session: session)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))

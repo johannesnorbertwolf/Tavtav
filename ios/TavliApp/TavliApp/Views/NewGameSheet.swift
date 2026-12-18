@@ -175,7 +175,7 @@ struct NewGameSheet: View {
 
     private var playAsSection: some View {
         SheetSection("Play as") {
-            HStack(spacing: isCompact ? 10 : 12) {
+            AdaptiveRow(spacing: isCompact ? 10 : 12) {
                 ForEach(PreferredColorSetting.allCases) { option in
                     playAsTile(option)
                 }
@@ -191,8 +191,8 @@ struct NewGameSheet: View {
                 Text(option.label)
                     .font(ChromeType.callout.weight(.semibold))
                     .foregroundStyle(ChromeTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, isCompact ? 10 : 14)
@@ -308,15 +308,15 @@ struct SegmentedChoice<T: Hashable & Identifiable>: View {
     let label: KeyPath<T, String>
 
     var body: some View {
-        HStack(spacing: 2) {
+        AdaptiveRow(spacing: 2) {
             ForEach(options) { option in
                 let selected = option == selection
                 Button { selection = option } label: {
                     Text(option[keyPath: label])
                         .font(ChromeType.callout.weight(selected ? .semibold : .regular))
                         .foregroundStyle(ChromeTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(

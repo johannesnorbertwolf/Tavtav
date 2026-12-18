@@ -103,7 +103,7 @@ struct OnlineDiceTagButton: View {
                     } else {
                         Text(OnlineDiceCopy.tag(dice, localColor: controller.localColor,
                                                 opponentName: opponentName))
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if !compact {
                     Text("Fair dice")
