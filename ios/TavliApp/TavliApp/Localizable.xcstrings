@@ -5146,31 +5146,30 @@
         }
       }
     },
-    "First to two games wins" : {
-      "extractionState" : "stale",
+    "First to two points wins" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wer zuerst zwei Partien gewinnt"
+            "value" : "Wer zuerst zwei Punkte hat, gewinnt."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Κερδίζει όποιος φτάσει πρώτος τις δύο νίκες"
+            "value" : "Κερδίζει όποιος φτάσει πρώτος τους δύο πόντους."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "هر کس زودتر دو بازی ببرد، برنده است"
+            "value" : "هر کس زودتر به دو امتیاز برسد، برنده است."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie eerst twee partijen wint"
+            "value" : "Wie als eerste twee punten heeft, wint."
           }
         }
       }

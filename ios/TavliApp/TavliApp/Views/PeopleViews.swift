@@ -147,7 +147,8 @@ struct ChallengeSheet: View {
                 VStack(alignment: .leading, spacing: isCompact ? 18 : 24) {
                     SheetHeader(title: String(localized: "Play with \(target.name)")) { dismiss() }
                     if let incoming = target.incoming {
-                        IncomingChallengeCard(challenge: incoming, people: people, embedded: true) { dismiss() }
+                        IncomingChallengeCard(challenge: incoming, people: people, embedded: true,
+                                              onDone: { dismiss() })
                     } else if let waiting {
                         waitingView(waiting)
                     } else {

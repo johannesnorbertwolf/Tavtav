@@ -110,50 +110,6 @@ struct DiceRow: View {
     }
 }
 
-/// Live dice bound to a `GameSession`: renders the current roll, greys consumed
-/// dice, and rolls on tap with a brief tumble animation.
-struct DiceView: View {
-    @ObservedObject var session: GameSession
-    var size: CGFloat = 56
-
-    @State private var tumbling = false
-    @State private var spin: Double = 0
-
-    /// A pasch shows four dice; otherwise the two rolled values.
-    /// Pre-roll (value == 0) always shows two dice regardless of isPasch.
-    private var values: [Int] {
-        let d = session.game.dice
-        if d.isPasch && d.die1.value != 0 { return Array(repeating: d.die1.value, count: 4) }
-        return [d.die1.value, d.die2.value]
-    }
-
-    /// Per-die consumed flags, matched to the die actually played.
-    private var used: [Bool] { usedDiceFlags(values: values, built: session.moveBuilder.built) }
-
-    private var canRoll: Bool { session.phase == .awaitingRoll }
-
-    var body: some View {
-        DiceRow(values: values, used: used, size: size)
-            .rotationEffect(.degrees(tumbling ? spin : 0))
-            .scaleEffect(tumbling ? 0.9 : 1.0)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: roll)
-            .opacity(canRoll ? 1.0 : 0.95)
-    }
-
-    private func roll() {
-        guard canRoll, !tumbling else { return }
-        withAnimation(.easeInOut(duration: 0.09).repeatCount(4, autoreverses: false)) {
-            spin += 360
-            tumbling = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-            tumbling = false
-            session.roll()
-        }
-    }
-}
-
 /// The dice rendered on the board's center bar (#46 — the traditional placement,
 /// freeing the side rails). Two dice straddle the center diagonally; a pasch
 /// shows four in a 2×2 cluster. Positioned via `BoardGeometry`, so it registers

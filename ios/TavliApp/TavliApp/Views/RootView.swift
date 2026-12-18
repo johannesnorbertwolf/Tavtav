@@ -89,14 +89,16 @@ struct RootView: View {
             _autosaveName = State(initialValue: RootView.newAutosaveName())
             return
         }
-        #endif
         if ProcessInfo.processInfo.arguments.contains("-uiTestGame") {
             let s = RootView.makeSession(humanColor: .black, startingPlayer: .black)
             s.setDice(3, 5)
             _session = State(initialValue: s)
             _humanColor = State(initialValue: .black)
             _autosaveName = State(initialValue: RootView.newAutosaveName())
-        } else if let resumed = RootView.autoResume() {
+            return
+        }
+        #endif
+        if let resumed = RootView.autoResume() {
             // Resume exactly where the last session left off (#61, criterion 1) —
             // including a Full Tavli session mid-leg or between legs (#144).
             _session = State(initialValue: resumed.session)
@@ -257,6 +259,7 @@ struct RootView: View {
             // A review / drill open when the app last ended (crash, language switch,
             // background kill) comes back; then games whose analysis never finished are
             // handed to the background analysis again.
+            guard !Self.isDebugSeededGame else { return }
             if let restored = GameHistory.restoredReview() { historyReview = restored }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             await GameHistory.catchUpAnalysis()
@@ -318,13 +321,12 @@ struct RootView: View {
             // (both sides, on the service's own boards, paused while the computer
             // thinks), and keeps going after it ends; the review just reads it.
             session?.analysisService = .app
-            guard let session,
-                  !ProcessInfo.processInfo.arguments.contains("-uiTestGame"),
-                  !Self.isDebugSeededGame else { return }
+            guard let session, !Self.isDebugSeededGame else { return }
             // `onGameFinished` (#143) fires for every end — wins of 1 or 2 points and
             // draws. The vs-AI W/L record only takes decided vs-AI games (a draw is
             // neither; a two-player game isn't the human's record).
-            session.onGameFinished = { [statsStore, humanColor, gameLog, autosaveName, store] winner, points in
+            session.onGameFinished = { [weak session, statsStore, humanColor, gameLog, autosaveName, store] winner, points in
+                guard let session else { return }
                 if let winner, session.aiColor != nil {
                     // A handicap game (#148) is logged apart from the vs-Computer record.
                     statsStore.record(humanWon: winner == humanColor, handicap: session.record.handicap)
@@ -662,7 +664,8 @@ struct RootView: View {
     /// `false` in a release build.
     private static var isDebugSeededGame: Bool {
         #if DEBUG
-        return ProcessInfo.processInfo.arguments.contains("-debugHandicapBearOff")
+        return ProcessInfo.processInfo.arguments.contains("-uiTestGame")
+            || ProcessInfo.processInfo.arguments.contains("-debugHandicapBearOff")
             || ProcessInfo.processInfo.arguments.contains("-debugFevgaBearOff")
             || ProcessInfo.processInfo.arguments.contains("-debugFevgaBearOffBlack")
             || DebugBearOffPad.isRequested

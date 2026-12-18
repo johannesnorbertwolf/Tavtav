@@ -821,7 +821,7 @@ struct GameView: View {
             handicapTag(compact: true)   // only in a handicap game (#148) / always online (#272)
             fairDiceNote                 // #282, online before the first roll
             if !session.isTerminal && !(online?.isMatchOver ?? false) {
-                if let online {
+                if online != nil {
                     LeaveButton { showForfeitConfirm = true }
                 } else {
                     if !session.isFinishing {
@@ -942,6 +942,7 @@ struct GameView: View {
             Button { showHistory = true } label: {
                 Label("Move history", systemImage: "clock.arrow.circlepath")
             }
+            .accessibilityIdentifier("openMoveHistory")
             // The phone's Settings entry in a game (#236): the sheet the iPad's gear opens.
             Button { showSettings = true } label: {
                 Label("Settings", systemImage: "gearshape")
@@ -1815,6 +1816,7 @@ private struct HistoryRow: View {
         .padding(.horizontal, Self.sidePadding)
         .background(current ? ChromeTheme.ink.opacity(0.08) : SColor.clear)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("historyTurn-\(index)-\(turn.left?.highDie ?? 0)-\(turn.left?.lowDie ?? 0)")
     }
 
     @ViewBuilder

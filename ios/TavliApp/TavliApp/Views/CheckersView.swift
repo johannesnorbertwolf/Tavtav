@@ -83,8 +83,9 @@ struct CheckersView: View {
             let style = CheckerStyle.of(pieces[labelSlot])
             let ownerColor = pieces[labelSlot]
             let ownerCount = pieces.filter { $0 == ownerColor }.count
+            // The glyph must fit inside the checker even at accessibility text sizes.
             let label = Text(String(ownerCount))
-                .font(.custom("Cormorant Garamond", size: r * 1.2))
+                .font(.custom("Cormorant Garamond", fixedSize: r * 1.2))
                 .fontWeight(.bold)
                 .foregroundStyle(style.text)
             context.draw(label, at: center, anchor: .center)

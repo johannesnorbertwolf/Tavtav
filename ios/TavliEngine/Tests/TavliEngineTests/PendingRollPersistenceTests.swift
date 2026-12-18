@@ -164,6 +164,19 @@ final class PendingRollPersistenceTests: XCTestCase {
         XCTAssertNil(s.snapshot(name: "y").pendingRoll)
     }
 
+    func testQueuedAutoRollCannotReplaceAnExplicitRoll() async {
+        let session = GameSession(startingPlayer: .black,
+                                  animationTimings: AnimationTimings(aiDiceRollDuration: 5, aiMoveAnimationDuration: 0),
+                                  autoRoll: true)
+        session.start()
+        session.setDice(3, 5)
+        let revision = session.rollRevision
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(session.rollRevision, revision)
+        XCTAssertEqual(session.pendingRoll, PendingRoll(die1: 3, die2: 5))
+        XCTAssertFalse(session.humanDiceRolling)
+    }
+
     /// Auto-roll (animated tumble) publishes the roll as soon as it is made, before
     /// the tumble settles — and a save taken mid-tumble resumes straight to `.picking`.
     func testAutoRollPublishesRollBeforeTumbleSettles() async throws {

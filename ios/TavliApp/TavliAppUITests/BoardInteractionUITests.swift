@@ -28,7 +28,7 @@ final class BoardInteractionUITests: XCTestCase {
 
     private func offset(_ board: XCUIElement, point n: Int) -> XCUICoordinate {
         let frame = board.frame
-        let geo = BoardGeometry(rect: CGRect(origin: .zero, size: frame.size))
+        let geo = BoardGeometry(rect: CGRect(origin: .zero, size: frame.size), flipped: true)
         let c = geo.checkerCenter(point: n, slot: 0)
         return board.coordinate(withNormalizedOffset:
             CGVector(dx: c.x / frame.width, dy: c.y / frame.height))
@@ -87,10 +87,9 @@ final class BoardInteractionUITests: XCTestCase {
         offset(board, point: 24).tap(); offset(board, point: 21).tap()
         offset(board, point: 24).tap(); offset(board, point: 19).tap()
 
-        app.buttons["History"].tap()
-        XCTAssertTrue(app.staticTexts["Move history"].waitForExistence(timeout: 3),
-                      "history sheet should open")
-        XCTAssertTrue(app.staticTexts["d=3 5"].waitForExistence(timeout: 3),
+        app.buttons["gameMenu"].tap()
+        app.buttons["openMoveHistory"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["historyTurn-1-5-3"].waitForExistence(timeout: 3),
                       "the committed Black ply (dice 3 5) should be listed")
     }
 
@@ -100,7 +99,7 @@ final class BoardInteractionUITests: XCTestCase {
     func testCheckerVisuallyRendersAfterMove() {
         let (app, board) = launchedBoard()
         let frame = board.frame
-        let geo = BoardGeometry(rect: CGRect(origin: .zero, size: frame.size))
+        let geo = BoardGeometry(rect: CGRect(origin: .zero, size: frame.size), flipped: true)
 
         offset(board, point: 24).tap()
         offset(board, point: 19).tap()

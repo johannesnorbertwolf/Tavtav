@@ -237,7 +237,7 @@ EL = {
     "Advanced": "Προχωρημένα",
     "Best of 3": "2 στα 3",
     "One game": "Ένα παιχνίδι",
-    "First to two games wins": "Κερδίζει όποιος φτάσει πρώτος τις δύο νίκες",
+    "First to two points wins": "Κερδίζει όποιος φτάσει πρώτος τους δύο πόντους.",
     "Portes → Fevga → Plakoto": "Πόρτες → Φεύγα → Πλακωτό",
     "No saved games yet": "Καμία αποθηκευμένη παρτίδα ακόμα",
     "Save a game from its menu to come back to it later.": "Αποθήκευσε μια παρτίδα από το μενού της για να επιστρέψεις σε αυτήν αργότερα.",

@@ -222,9 +222,15 @@ public final class GameLogStore: @unchecked Sendable {
             .compactMap { load(gameId: $0.gameId) }
     }
 
-    /// The online matches with at least one logged game.
-    public func loggedMatchIDs() -> Set<String> {
-        Set(list().compactMap { $0.info.matchID })
+    /// Only a contiguous sequence reaching the target proves there's nothing left to import.
+    public func hasCompleteMatch(matchID: String, targetWins: Int) -> Bool {
+        var match = MatchState(targetWins: targetWins, baseStartingPlayer: .white)
+        while !match.isComplete {
+            let id = OnlineMatchPayload.gameId(matchID: matchID, gameIndex: match.completedGames)
+            guard let result = load(gameId: id)?.record.result else { return false }
+            match.record(result)
+        }
+        return true
     }
 
     /// `fresh` with luck carried over from `stored` (see `attachAnalysis`).

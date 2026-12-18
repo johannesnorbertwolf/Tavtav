@@ -589,6 +589,8 @@ public final class GameSession: ObservableObject {
     /// Always starts a human turn; on the AI's turn the AI rolls for itself.
     public func setDice(_ d1: Int, _ d2: Int) {
         guard phase == .awaitingRoll else { return }
+        autoRollTask?.cancel()
+        autoRollTask = nil
         if preparingDice { discardPendingHandicapRoll() }
         remoteRollEpoch += 1
         humanDiceRolling = false
@@ -1193,7 +1195,8 @@ public final class GameSession: ObservableObject {
         if remoteRoller != nil { roll(); return }   // the server's dice tumble the same way (#286)
         let rollDuration = animationTimings.aiDiceRollDuration
         autoRollTask = Task { @MainActor [weak self] in
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.phase == .awaitingRoll,
+                  !self.preparingDice, !self.humanDiceRolling else { return }
             if rollDuration > 0 {
                 if self.currentRollIsWeighted {
                     guard await self.finishHandicappedRoll(self.startHandicappedRoll()) else { return }

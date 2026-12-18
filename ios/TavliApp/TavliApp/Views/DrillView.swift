@@ -449,9 +449,8 @@ final class DrillModel: ObservableObject {
                 return try? explainer.explain(before: board, mover: mover, die1: d1, die2: d2,
                                               played: move, best: best, gapPP: gapPP, seed: 1)
             }.value
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.index == card else { return }
             AnalysisService.app.gate.setHeld(false, by: self.explainHold)
-            guard !Task.isCancelled, self.index == card else { return }
             self.explaining = false
             if let packet {
                 self.explanation = packet
@@ -489,7 +488,7 @@ final class DrillModel: ObservableObject {
                 score = try? agent.scoreCandidate(boardStacks: stacks, move: pairs, mover: mover,
                                                   depth: depth, config: config)
             }
-            await MainActor.run { self?.applyFeedback(attempt: pairs, score: score, best: best) }
+            await self?.applyFeedback(attempt: pairs, score: score, best: best)
         }
     }
 
@@ -546,6 +545,7 @@ final class DrillModel: ObservableObject {
     /// first put the board back there: roll back a held attempt (#114) and undo any
     /// half-built move / pending pick.
     func revealSolution() {
+        guard feedback != .checking else { return }
         if let session {
             if session.heldAttempt != nil { session.retryAttempt() }
             if session.routeChoice != nil { session.cancelRouteChoice() }
@@ -600,6 +600,7 @@ final class DrillModel: ObservableObject {
 
     /// Move to the next blunder (or finish). A card left unsolved counts as skipped.
     func advance() {
+        guard feedback != .checking else { return }
         explainTask?.cancel()
         explaining = false
         AnalysisService.app.gate.setHeld(false, by: explainHold)
@@ -1133,6 +1134,7 @@ private struct DrillCard: View {
     private func controls(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 10) {
             cardActions
+                .disabled(feedback == .checking)
             UndoDoneButtons(session: session)
                 .environment(\.boardFlipped, flipped)
         }

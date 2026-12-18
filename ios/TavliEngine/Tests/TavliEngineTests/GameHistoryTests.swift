@@ -98,7 +98,32 @@ final class GameHistoryStoreTests: XCTestCase {
         XCTAssertEqual(list[0].localColor, .black)
         XCTAssertEqual(list[3].aiLevel, 3)
         XCTAssertTrue(list.allSatisfy(\.needsAnalysis))
-        XCTAssertEqual(store.loggedMatchIDs(), ["m"])
+        XCTAssertEqual(list[0].info.matchID, "m")
+    }
+
+    func testPartialSeriesNeedsImportAndPreservesAnalysis() throws {
+        let store = GameLogStore(directory: tempDir(self))
+        func game(_ index: Int, _ outcome: String) -> GameSave {
+            save(id: OnlineMatchPayload.gameId(matchID: "m", gameIndex: index),
+                 aiColor: nil, outcome: outcome)
+        }
+        var first = game(0, "W")
+        first.analysis = [entry(1, depth: 2)]
+        first.schemaVersion = 2
+        try store.append(first)
+        XCTAssertTrue(store.hasCompleteMatch(matchID: "m", targetWins: 1))
+        XCTAssertFalse(store.hasCompleteMatch(matchID: "m", targetWins: 2))
+        try store.append(game(2, "W"))
+        XCTAssertFalse(store.hasCompleteMatch(matchID: "m", targetWins: 2))
+        for item in [game(0, "W"), game(1, GameSave.drawOutcome), game(2, "W")] {
+            _ = try store.appendIfAbsent(item)
+        }
+        XCTAssertTrue(store.hasCompleteMatch(matchID: "m", targetWins: 2))
+        XCTAssertEqual(store.load(gameId: try XCTUnwrap(first.gameId))?.analysis, first.analysis)
+        var double = game(0, "B")
+        double.points = 2
+        try store.append(double)
+        XCTAssertTrue(store.hasCompleteMatch(matchID: "m", targetWins: 2))
     }
 
     func testAppendIfAbsentKeepsTheFirstWrite() throws {

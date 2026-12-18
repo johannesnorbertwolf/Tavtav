@@ -1,4 +1,5 @@
 import SwiftUI
+import BoardGeometry
 import TavliEngine
 
 /// A button on the card: label, SF Symbol, action and an accessibility identifier.

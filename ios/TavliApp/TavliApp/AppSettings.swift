@@ -92,7 +92,7 @@ enum StartingPlayerSetting: String, CaseIterable, Identifiable {
 }
 
 /// How many games a session plays (#145). `.single` is one game; `.bestOfThree` is a
-/// best-of-three match (first to two games). Defaults to `.bestOfThree` — the most
+/// best-of-three match (first to two points). Defaults to `.bestOfThree` — the most
 /// common social format — on both the offline (vs-AI) start screen and the online lobby.
 /// `.fullTavli` (#144, offline only) is the traditional Portes → Fevga → Plakoto
 /// session with a running score; it replaces the single-variant choice for that session.
@@ -117,12 +117,12 @@ enum MatchLengthSetting: String, CaseIterable, Identifiable {
     var caption: String {
         switch self {
         case .single:      return String(localized: "One game")
-        case .bestOfThree: return String(localized: "First to two games wins")
+        case .bestOfThree: return String(localized: "First to two points wins")
         case .fullTavli:   return String(localized: "Portes → Fevga → Plakoto")
         }
     }
 
-    /// Games a side must win to take the match (single → 1, best-of-three → 2). Full
+    /// Points a side needs to win the match (single → 1, best-of-three → 2). Full
     /// Tavli is not a first-to-N match (it always plays three legs); it maps to 1 so a
     /// stray read can never start a longer online match.
     var targetWins: Int {

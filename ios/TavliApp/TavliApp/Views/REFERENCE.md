@@ -186,10 +186,6 @@ session-bound hosts.
 - **`DiceRow`** — pure row of `DieFace`s, driven by explicit `values` + a
   **parallel `used: [Bool]`** array (not a count), so it renders any state in
   previews and greys the die actually consumed.
-- **`DiceView`** — binds `DiceRow` to a `GameSession` (a pasch shows four dice;
-  `used = usedDiceFlags(values:built:)`); tap runs a brief tumble then
-  `session.roll()`, gated on `phase == .awaitingRoll`. Retained for its
-  `#Preview`; the live game uses `BoardDiceView` instead.
 - **`BoardDiceView`** — the dice on the board's **center bar** (#46, the
   traditional placement, freeing the side rails). A `GeometryReader` builds a
   `BoardGeometry` and lays each `DieFace(size: geo.diceSize)` at

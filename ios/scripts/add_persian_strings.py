@@ -242,7 +242,7 @@ FA = {
     "Advanced": "پیشرفته",
     "Best of 3": "بهترین از ۳",
     "One game": "یک بازی",
-    "First to two games wins": "هر کس زودتر دو بازی ببرد، برنده است",
+    "First to two points wins": "هر کس زودتر به دو امتیاز برسد، برنده است.",
     "Portes → Fevga → Plakoto": "پورتس ← فوگا ← پلاکوتو",
     "No saved games yet": "هنوز بازی ذخیره\u200cشده\u200cای نیست",
     "Save a game from its menu to come back to it later.": "بازی را از منوی آن ذخیره کن تا بعداً به آن برگردی.",

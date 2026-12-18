@@ -254,18 +254,29 @@ final class ServerOnlineCoordinator: ObservableObject {
         let ended = matches.filter { $0.state == .ended && !historyCheckedMatchIDs.contains($0.matchID) }
         guard !ended.isEmpty else { return }
         let store = GameHistory.store
-        let logged = await Task.detached(priority: .utility) { store.loggedMatchIDs() }.value
+        let logged = await Task.detached(priority: .utility) {
+            Set(ended.filter { store.hasCompleteMatch(matchID: $0.matchID, targetWins: $0.targetWins) }
+                .map(\.matchID))
+        }.value
         let todo = ended.filter { !logged.contains($0.matchID) }
         ended.filter { logged.contains($0.matchID) }.forEach { historyCheckedMatchIDs.insert($0.matchID) }
         for summary in todo.prefix(Self.historyImportBatch) {
             guard let snap = try? await service.loadSnapshot(matchID: summary.matchID) else { continue }
-            historyCheckedMatchIDs.insert(summary.matchID)
-            guard let data = snap.data, let payload = try? OnlineMatchPayload.decoded(from: data) else { continue }
+            guard let data = snap.data else {
+                historyCheckedMatchIDs.insert(summary.matchID)
+                continue
+            }
+            guard let payload = try? OnlineMatchPayload.decoded(from: data) else { continue }
             let saves = payload.historySaves(
                 matchID: summary.matchID, opponentPlayerID: summary.opponent.playerID,
                 opponentName: summary.opponent.displayName,
                 finishedAt: Date(timeIntervalSince1970: TimeInterval(summary.updatedAt) / 1000))
-            for save in saves { _ = try? store.appendIfAbsent(save) }
+            do {
+                for save in saves { _ = try store.appendIfAbsent(save) }
+                historyCheckedMatchIDs.insert(summary.matchID)
+            } catch {
+                continue // Retry on a later refresh, preserving any games already written.
+            }
         }
     }
 

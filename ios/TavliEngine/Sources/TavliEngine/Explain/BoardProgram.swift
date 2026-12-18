@@ -457,7 +457,8 @@ final class ProgramContext {
         case "on_start":
             let n = try side(s).n
             return .scalar((s == "you" || s == "me") ? n[23] : n[0])
-        case "start_trapped", "mother_pinned" where std:
+        case "start_trapped",
+             "mother_pinned" where std:
             let tr = try side(s).trapped
             return .scalar((s == "you" || s == "me") ? tr[23] : tr[0])
         case "max_prime":

@@ -36,7 +36,9 @@ final class ServerE2ETests: XCTestCase {
     private func device(_ name: String, url: URL, agent: Agent?) async throws -> Device {
         let auth = AuthClient(baseURL: url, clientHeader: "ios/e2e (0)", transport: URLSessionTransport(),
                               store: MemoryAuthTokenStore())
-        try await auth.developmentSignIn(subject: "e2e-\(name)-\(UUID().uuidString.prefix(8))")
+        let playerName = "\(name)-\(UUID().uuidString.prefix(8))"
+        try await auth.developmentSignIn(subject: "e2e-\(playerName)")
+        try await auth.chooseName(playerName)
         let service = ServerMatchService(client: auth, sockets: URLSessionSocketFactory())
         let controller = OnlineMatchController(service: service, animationTimings: .off, retryDelay: 2,
                                                liveTurns: .standard, handicapAgent: agent.map { a in { _ in a } })

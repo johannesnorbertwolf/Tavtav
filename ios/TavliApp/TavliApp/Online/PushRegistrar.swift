@@ -69,11 +69,10 @@ final class PushRegistrar: NSObject, ObservableObject {
 
     /// #301: a challenge was answered (here or elsewhere): its notification goes.
     static func removeDelivered(matchID: String) {
-        let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { notes in
+        UNUserNotificationCenter.current().getDeliveredNotifications { notes in
             let ids = notes.filter { PushSupport.matchID(fromUserInfo: $0.request.content.userInfo) == matchID }
                 .map(\.request.identifier)
-            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+            if !ids.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
 

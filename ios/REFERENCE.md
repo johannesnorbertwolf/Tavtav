@@ -765,7 +765,8 @@ and the autosave stay in `Documents/SavedGames` (`SaveStore`, unchanged).
 - *Online*: `ServerOnlineCoordinator` logs the open match's `finishedGameRecords` (debounced on the
   controller's changes, `GameHistory.logOnline` → `appendIfAbsent`, carrying the analysis job's
   entries so far), and imports matches that **ended elsewhere**: on every lobby update, ended
-  matches with no logged game (`loggedMatchIDs`) are fetched (`loadSnapshot`, ≤ 8 per update, once
+  matches without a contiguous saved score reaching the target (`hasCompleteMatch`) are fetched
+  (`loadSnapshot`, ≤ 8 per update, once
   per match per run) and `OnlineMatchPayload.historySaves(matchID:opponentPlayerID:opponentName:finishedAt:)`
   turns their complete games into entries (local seat = the colour the opponent doesn't play;
   stable per-game id `gameId(matchID:gameIndex:)`, so the analysis of play lines up).
