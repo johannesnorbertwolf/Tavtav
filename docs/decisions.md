@@ -1,9 +1,93 @@
-Training decisions:
+# Tavtav architecture decisions
+
+Give each new architecture decision record (ADR) a stable number, date, status,
+context, alternatives, consequences and a reason to revisit it. Keep accepted
+decisions as history. When a decision changes, add a new record and mark the
+affected part of the old one as superseded.
+
+## ADR-0001 · Two native apps with independent engines
+
+**Accepted · 18 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370) · Option B**
+
+Supersedes the Android reuse assumption in the original iPad decision 3 below.
+The iOS architecture and offline play requirement stand.
+
+### Context
+
+Johannes wants an Android player to feel that Tavtav was designed for their
+device. Both platforms deserve the same investment in the board, responsiveness,
+accessibility, coaching and reliability. Either platform can originate an
+improvement. We also want to keep shipping the existing iOS app throughout
+Android development.
+
+### Decision
+
+- Keep Swift, SwiftUI and the Swift engine on iOS. Build Android in Kotlin with
+  Jetpack Compose and an independent Kotlin engine. Each client owns its UI,
+  application lifecycle, storage, accessibility and on-device inference integration.
+- Keep both clients in this repository. Share Python training and research, source
+  model weights, explanation vocabulary, translation content, test cases and the
+  online service and protocol. Export platform-specific resources as needed.
+  Each client must be able to play against the computer offline.
+- Treat product features as covering both clients by default. Make intentional
+  differences explicit. Navigation, gestures, layouts and screen-reader actions
+  should suit each platform. A player can expect the same rules, scoring and
+  coaching capabilities on either device.
+- Verify agreement automatically. Use Python as the reference for the behavior
+  it defines, the server contract for online exchanges and shared scenarios for
+  player interactions. Keep an example of each cross-platform regression.
+
+### Why we chose B
+
+Both A and B allow a fully native Android interface. The deciding question was
+how we want to develop and diagnose the game underneath it. With B, a developer
+can follow a tap from Compose through move generation, undo and replay in Kotlin.
+Each platform can tune memory use, background work and inference independently.
+We can build Android without first extracting a portable engine from the shipping
+app. Our existing Python-to-Swift comparisons give us a practical way to check a
+second port.
+
+**A · Shared Swift engine.** One rules implementation would remove duplicate fixes.
+It would also make the Android build depend on the Swift toolchain and a
+Kotlin–Swift bridge. Core ML, Accelerate and Combine dependencies would still
+need separation or replacements. We prefer the ongoing cost of testing two
+implementations to owning that integration.
+
+**C · Kotlin Multiplatform.** A shared Kotlin core would require moving working
+iOS behavior into a new engine and integrating it back into Swift.
+
+**D · Shared UI framework.** Rebuilding the polished iOS experience would put
+it at risk and tie future changes to a common UI stack.
+
+### Consequences and review
+
+Engine changes can require two fixes. The server stores most of a match record
+without interpreting its moves, so clients can disagree even when the server
+accepts a turn. Compare legal paths, resulting positions, scores, undo and replay
+exactly. Compare numerical evaluations within documented tolerances using fixed
+inputs. Device speed and search deadlines can legitimately change a close AI choice.
+
+For example, in Portes, two legal orders can lead to the same position. An AI
+search may collapse them. A player must still be able to play either order and
+the other phone must replay the actual steps. Testing only the final board would
+miss this bug.
+
+Revisit the decision if repeated differences escape those checks or duplicate
+engine work routinely delays one platform. Record concrete failures and costs
+before reconsidering a shared core. Android libraries, module boundaries,
+launch scope, device coverage and release criteria remain open.
+
+---
+
+## Earlier decisions
+
+### Training
+
 1. Always train with terminal reward only (no shaped rewards).
 
 ---
 
-# iPad app / Swift port decisions
+### iPad app / Swift port decisions
 
 Context: we are building a native, offline iPad app for the trained Plakoto AI
 (Android intended later). These are the architectural decisions made for that effort.
@@ -22,7 +106,8 @@ Context: we are building a native, offline iPad app for the trained Plakoto AI
    HalfMove / GameBoard as reference types so a HalfMove mutates the board on apply) was
    well worth reusing.
 
-3. **Native SwiftUI now; Android later.** Best iPad result and learning path. Because the
+3. **Native SwiftUI now; Android later.** *Android reuse assumption superseded by ADR-0001.*
+   Best iPad result and learning path. Because the
    engine + model are shared (Swift package + Core ML), a future Android app only needs a
    new UI layer, not a new brain.
 
