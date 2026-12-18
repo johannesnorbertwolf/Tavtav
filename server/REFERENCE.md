@@ -1079,3 +1079,21 @@ Sign in with Apple / Google need a signed build and real provider setup.
 - **Logs**: dashboard → Worker → Logs (Workers Logs), or `npx wrangler tail --env production
   --format json`. Useful filters: `event = "request.unhandled"`, `status >= 500`,
   `event = "usage.alert"`.
+
+## Online turn deadline
+
+Accepted or joined matches get a one-hour deadline for the current player. Submitting a
+turn starts a new hour for the new player. An accepted take-back also starts a fresh
+turn. Loading the board, rolling, adjusting dice and sending live previews leave the
+deadline alone. The room schedules a Durable Object alarm and rejects changes that
+arrive after expiry. Invitations still use their own expiry.
+
+If the saved game has submitted plies associated with server rolls from both sides,
+expiry ends the series. The current player records `timeExpired`, the opponent records
+`won`, and the ordinary rating settlement runs once. Otherwise the result is
+`notPlayed`, with no player result, played-match count or rating change. Snapshots and
+lobby rows include the optional `turnDeadline` (epoch milliseconds) and `endReason`.
+The hourly scheduled job enrolls up to 50 existing accepted rooms per run, giving them
+a full hour from enrollment. The client keeps Back and Resign game available as
+separate actions. Back keeps the match open, and manual resignation retains the
+existing one-game behavior.

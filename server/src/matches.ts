@@ -412,10 +412,23 @@ interface IndexRow {
   opponent_rated_matches: number | null;
   outcome: string;
   updated_at: number;
+  turn_deadline: number | null;
+  end_reason: MatchSummary["endReason"] | null;
   invite_code: string | null;
   invite_expires_at: number | null;
   challenge_status: string | null;
   challenge_expires_at: number | null;
+}
+
+/** Bounded backfill for accepted rooms created before the deadline feature. */
+export async function enrollLegacyTurnClocks(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare(
+    "SELECT match_id FROM match_index WHERE state = 'yourTurn' AND played = 1 AND turn_deadline IS NULL " +
+      "ORDER BY match_id LIMIT 50",
+  ).all<{ match_id: string }>();
+  for (const { match_id } of results) {
+    await env.MATCH_ROOM.getByName(match_id).enrollTurnClock();
+  }
 }
 
 /** GET /v1/matches?state=active|ended&cursor= — newest first, `LIST_PAGE` per page. */
@@ -440,7 +453,7 @@ export async function listMatches(rc: RouteContext): Promise<Response> {
   const { results } = await rc.env.DB.prepare(
     "SELECT mi.match_id, mi.variant, mi.target_wins, mi.state, mi.opponent_id, a.display_name AS opponent_name, " +
       "a.rating AS opponent_rating, a.rated_matches AS opponent_rated_matches, " +
-      "mi.outcome, mi.updated_at, i.code AS invite_code, i.expires_at AS invite_expires_at, " +
+      "mi.outcome, mi.updated_at, mi.turn_deadline, mi.end_reason, i.code AS invite_code, i.expires_at AS invite_expires_at, " +
       "c.status AS challenge_status, c.expires_at AS challenge_expires_at " +
       "FROM match_index mi LEFT JOIN accounts a ON a.id = mi.opponent_id " +
       "LEFT JOIN challenges c ON c.match_id = mi.match_id " +
@@ -464,6 +477,8 @@ export async function listMatches(rc: RouteContext): Promise<Response> {
       },
       outcome: r.outcome as MatchSummary["outcome"],
       updatedAt: r.updated_at,
+      ...(r.turn_deadline !== null ? { turnDeadline: r.turn_deadline } : {}),
+      ...(r.end_reason !== null ? { endReason: r.end_reason } : {}),
     };
     if (r.challenge_status && r.challenge_expires_at !== null) {
       // #301: a pending challenge past its expiry reads expired (the cron closes it).

@@ -210,7 +210,7 @@ private struct DebugOnlineGame: View {
                                          isLocalTurn: controller.isLocalTurn,
                                          isMatchOver: controller.isMatchOver,
                                          opponentName: "Alex", banner: nil,
-                                         onBack: onClose, onLeave: onClose,
+                                         onBack: onClose,
                                          controller: controller,
                                          rating: DebugOnlineDice.ratings,
                                          takeback: controller.takeback,

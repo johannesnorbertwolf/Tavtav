@@ -20,7 +20,7 @@ enum OnlineStatusText {
 
 /// A live online game: the ordinary `GameView` with an `Online` context, so the chrome
 /// locks the board off-turn, shows the waiting state, offers Back (keeps the match) and
-/// a confirmed forfeit. `isLocalTurn` comes from the controller on every publish. Shown by
+/// resignation of the current game. `isLocalTurn` comes from the controller on every publish. Shown by
 /// the server lobby (`ServerOnlineRootView`, #286) for the open match.
 struct OnlineGameView: View {
     @ObservedObject var controller: OnlineMatchController
@@ -29,8 +29,6 @@ struct OnlineGameView: View {
     var serverSnapshot: ServerAPI.MatchSnapshot? = nil
     /// Back to the lobby (the match is kept).
     let onClose: () -> Void
-    /// Leave the match (forfeit).
-    let onForfeit: () -> Void
 
     private var opponentName: String { controller.opponentName ?? String(localized: "Opponent") }
 
@@ -56,6 +54,12 @@ struct OnlineGameView: View {
         )
     }
 
+    private var timeoutResult: String? {
+        guard let snapshot = serverSnapshot else { return nil }
+        let outcome = snapshot.participants.first { $0.colorValue == controller.localColor }?.outcome
+        return OnlineTimeoutCopy.result(snapshot.endReason, outcome: outcome)
+    }
+
     var body: some View {
         GameView(
             session: session,
@@ -69,7 +73,8 @@ struct OnlineGameView: View {
                 opponentName: opponentName,
                 banner: banner,
                 onBack: onClose,
-                onLeave: onForfeit,
+                turnDeadline: serverSnapshot?.turnDeadline,
+                timeoutResult: timeoutResult,
                 canResignGame: controller.canResignGame,
                 onResignGame: { controller.resignGame() },
                 controller: controller,   // the shared weighted dice (#272)
@@ -88,5 +93,30 @@ struct OnlineGameView: View {
         .task(id: ObjectIdentifier(session)) {
             session.analysisService = .app
         }
+    }
+}
+
+
+enum OnlineTimeoutCopy {
+    static func result(_ reason: ServerAPI.MatchEndReason?, outcome: ServerAPI.MatchOutcome?) -> String? {
+        switch reason {
+        case .timeout:
+            return outcome == .won ? String(localized: "Opponent ran out of time") : String(localized: "You ran out of time")
+        case .notPlayed: return String(localized: "Match not played")
+        case nil: return nil
+        }
+    }
+}
+
+struct OnlineTurnDeadline: View {
+    let milliseconds: Int64
+
+    var body: some View {
+        let deadline = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+        let time = deadline.formatted(date: .omitted, time: .shortened)
+        Text("Turn due at \(time)")
+            .font(ChromeType.caption)
+            .foregroundStyle(ChromeKit.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

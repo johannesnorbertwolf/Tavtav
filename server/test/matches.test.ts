@@ -1,7 +1,7 @@
 // Matches (#286): the OnlineMatchService operations through the Worker + MatchRoom
 // (turn rules, optimistic concurrency, outcomes, requests, the dice slider, server
 // rolls + verification, lobby index, WebSocket events, account deletion).
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,7 +14,7 @@ import {
   ServerMessage,
 } from "../src/api";
 import { face } from "../src/dice";
-import type { MatchRoom } from "../src/match-room";
+import { TURN_TIMEOUT_MS, type MatchRoom } from "../src/match-room";
 import { markNameChosen } from "./lobby-helpers";
 
 const BASE = "https://server.test";
@@ -291,6 +291,56 @@ describe("turns, revisions, server rolls", () => {
     await fails(await write(a, id, "end-turn", 0, "not base64!"), 400, "bad_request", "data");
     await fails(await write(a, id, "end-turn", 0, b64({ games: "x" })), 400, "bad_request", "data");
     await fails(await write(a, id, "end-turn", 0, btoa("{")), 400, "bad_request", "data");
+  });
+});
+
+describe("online turn deadline", () => {
+  it("starts at acceptance, ignores rolls and live saves, and closes a one-sided match unrated", async () => {
+    const { a, b, id, snap } = await started();
+    expect(snap.turnDeadline).toBeUndefined();
+    const opened = await load(a, id);
+    const due = opened.turnDeadline!;
+    expect(due - opened.updatedAt).toBe(TURN_TIMEOUT_MS);
+    const stub = env.MATCH_ROOM.getByName(id);
+    const now = async (ms: number) => runInDurableObject(stub, async (room: MatchRoom) => { room.now = () => ms; });
+    await now(due - 1000);
+    const live = await ok(await write(a, id, "save-turn", 0, payload([[]])), MatchSnapshot);
+    expect(live.turnDeadline).toBe(due);
+    const first = await roll(a, id, 0, 0);
+    expect((await load(b, id)).turnDeadline).toBe(due);
+    const passed = await ok(await write(a, id, "end-turn", 1, payload([[[first.die1, first.die2]]])), MatchSnapshot);
+    expect(passed.turnDeadline).toBe(due - 1000 + TURN_TIMEOUT_MS);
+    await now(passed.turnDeadline!);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const ended = await load(b, id);
+    expect(ended).toMatchObject({ isEnded: true, endReason: "notPlayed", rated: false });
+    expect(ended.turnDeadline).toBeUndefined();
+    expect(ended.participants.map((p) => p.outcome)).toEqual(["none", "none"]);
+    expect(await indexRow(id, b.id)).toMatchObject({ state: "ended", outcome: "none" });
+    const row = await env.DB.prepare("SELECT played FROM match_index WHERE match_id = ? AND account_id = ?")
+      .bind(id, b.id).first<{ played: number }>();
+    expect(row?.played).toBe(0);
+  });
+
+  it("ends the series as a rated loss for the turn holder and refuses a late write", async () => {
+    const { a, b, id } = await started();
+    await ok(await write(a, id, "save-turn", 0, payload([[]])), MatchSnapshot);
+    const first = await roll(a, id, 0, 0);
+    const game: [number, number][] = [[first.die1, first.die2]];
+    await ok(await write(a, id, "end-turn", 1, payload([game])), MatchSnapshot);
+    const second = await roll(b, id, 0, 1);
+    game.push([second.die1, second.die2]);
+    const running = await ok(await write(b, id, "end-turn", 2, payload([game])), MatchSnapshot);
+    await runInDurableObject(env.MATCH_ROOM.getByName(id), async (room: MatchRoom) => {
+      room.now = () => running.turnDeadline!;
+    });
+    await fails(await write(a, id, "end-match", 3, payload([game]), { outcome: "won" }), 409, "match_ended");
+    const ended = await load(a, id);
+    expect(ended).toMatchObject({ isEnded: true, endReason: "timeout", rated: true, revision: 4 });
+    expect(ended.participants.map((p) => p.outcome)).toEqual(["timeExpired", "won"]);
+    expect(ended.participants[0]?.ratingChange?.delta).toBeLessThan(0);
+    expect((await load(b, id)).participants).toEqual(ended.participants);
+    expect(await indexRow(id, a.id)).toMatchObject({ state: "ended", outcome: "timeExpired" });
   });
 });
 
@@ -590,8 +640,11 @@ describe("WebSocket", () => {
     const { a, b, id } = await started();
     const sb = await socket(b, id);
     await settle();
-    await runInDurableObject(env.MATCH_ROOM.getByName(id), async (room: MatchRoom) => {
-      room.now = () => Date.now() + 2 * 60 * 60 * 1000;
+    await runInDurableObject(env.MATCH_ROOM.getByName(id), async (room: MatchRoom, state) => {
+      // This test advances the token clock past expiry while the turn stays active.
+      const future = Date.now() + 2 * TURN_TIMEOUT_MS;
+      state.storage.sql.exec("UPDATE match SET turn_deadline = ?", future + TURN_TIMEOUT_MS);
+      room.now = () => future;
     });
     await ok(await write(a, id, "save-turn", 0, payload([[]])), MatchSnapshot);
     await settle();

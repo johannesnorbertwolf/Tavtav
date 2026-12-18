@@ -45,7 +45,7 @@ private struct ServerOnlineContent: View {
         if let session = controller.session {
             OnlineGameView(controller: controller, session: session,
                            serverSnapshot: serverSnapshot,
-                           onClose: { coordinator.closeMatch() }, onForfeit: { coordinator.forfeitMatch() })
+                           onClose: { coordinator.closeMatch() })
         } else {
             ServerLobbyPage(coordinator: coordinator, lobby: lobby, onExit: onExit)
         }
@@ -483,6 +483,9 @@ struct ServerMatchRow: View {
                             .minimumScaleFactor(0.8)
                         if isHouseRules { HouseRulesTag(style: .glyph) }
                     }
+                    if let deadline = match.turnDeadline {
+                        OnlineTurnDeadline(milliseconds: deadline)
+                    }
                 }
                 Spacer(minLength: 8)
                 if case .waitingForFriend(let code) = status {
@@ -494,7 +497,7 @@ struct ServerMatchRow: View {
                         .fixedSize()
                         .environment(\.layoutDirection, .leftToRight)
                 } else {
-                    Text(ServerLobbyCopy.status(status))
+                    Text(OnlineTimeoutCopy.result(match.endReason, outcome: match.outcome) ?? ServerLobbyCopy.status(status))
                         .font(ChromeType.caption.weight(.semibold))
                         .foregroundStyle(statusColor)
                         .multilineTextAlignment(.trailing)
@@ -518,7 +521,7 @@ struct ServerMatchRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(ServerLobbyCopy.status(status)))
+        .accessibilityHint(Text(OnlineTimeoutCopy.result(match.endReason, outcome: match.outcome) ?? ServerLobbyCopy.status(status)))
     }
 }
 

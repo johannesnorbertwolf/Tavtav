@@ -305,12 +305,6 @@ final class ServerOnlineCoordinator: ObservableObject {
         refreshMatches()
     }
 
-    func forfeitMatch() {
-        controller?.forfeit()
-        service?.watch(nil)
-        refreshMatches()
-    }
-
     private func appDidBecomeActive() {
         guard service != nil else { return }
         presence?.start()

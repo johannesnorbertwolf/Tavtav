@@ -341,6 +341,8 @@ export const MatchSnapshot = object({
   requests: array(OutOfTurnRequest, { max: 50 }),
   createdAt: MILLIS,
   updatedAt: MILLIS,
+  turnDeadline: optional(MILLIS),
+  endReason: optional(literal("timeout", "notPlayed")),
   /**
    * #281, ended matches only: whether the result counts for the ratings (`true` with each
    * participant's `ratingChange`). Absent while running or not settled yet.
@@ -399,6 +401,8 @@ export const MatchSummary = object({
   /** The caller's outcome (`none` while running). */
   outcome: MatchOutcome,
   updatedAt: MILLIS,
+  turnDeadline: optional(MILLIS),
+  endReason: optional(literal("timeout", "notPlayed")),
   /** #287: the caller's open invite for this match's empty seat (absent otherwise). */
   invite: optional(InviteRef),
   /** #301: the direct challenge this match started as (both players see it). */

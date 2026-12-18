@@ -118,6 +118,10 @@ export const ROOM_MIGRATIONS: readonly string[][] = [
     "ALTER TABLE match ADD COLUMN takeback_count INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE seats ADD COLUMN features TEXT",
   ],
+  [
+    "ALTER TABLE match ADD COLUMN turn_deadline INTEGER",
+    "ALTER TABLE match ADD COLUMN end_reason TEXT",
+  ],
 ];
 
 export interface RoomInfo {
@@ -195,6 +199,8 @@ interface MatchRow extends Record<string, SqlStorageValue> {
   takeback_state: string | null;
   takeback_by: number | null;
   takeback_count: number;
+  turn_deadline: number | null;
+  end_reason: "timeout" | "notPlayed" | null;
 }
 
 interface SeatRow extends Record<string, SqlStorageValue> {
@@ -243,6 +249,8 @@ export type MatchEventName =
   | "takebackAsked"
   | "takebackDeclined"
   | "takebackDone";
+
+export const TURN_TIMEOUT_MS = 60 * 60 * 1000;
 
 const OPPOSITE: Record<string, string> = { won: "lost", lost: "won", tied: "tied" };
 
@@ -404,6 +412,8 @@ export class MatchRoom extends DurableObject<Env> {
       requests,
       createdAt: m.created_at,
       updatedAt: m.updated_at,
+      ...(m.turn_deadline !== null ? { turnDeadline: m.turn_deadline } : {}),
+      ...(m.end_reason !== null ? { endReason: m.end_reason } : {}),
       ...(m.is_ended && m.rating_state !== null ? { rated: m.rating_state === "rated" } : {}),
       ...(m.starter_rule === "loser" ? { starterRule: "loser" as const } : {}),
       takeback: this.takebackView(m, seats, viewerSeat),
@@ -504,6 +514,7 @@ export class MatchRoom extends DurableObject<Env> {
         asker,
         this.now(),
       );
+      this.startTurnClock();
       fx.event = "takebackDone";
       return this.snapshot(accountID);
     });
@@ -513,7 +524,12 @@ export class MatchRoom extends DurableObject<Env> {
 
   private async run<T>(op: string, fn: () => T): Promise<RoomResult<T>> {
     try {
-      return { ok: true, value: fn() };
+      if (this.expireTurn()) await this.changed("matchEnded");
+      const previousDeadline = this.matchRow()?.turn_deadline;
+      const value = fn();
+      const deadline = this.matchRow()?.turn_deadline;
+      if (deadline != null && deadline !== previousDeadline) await this.ctx.storage.setAlarm(deadline);
+      return { ok: true, value };
     } catch (e) {
       if (e instanceof RoomError) {
         return { ok: false, error: { code: e.code, message: e.message, ...(e.path ? { path: e.path } : {}) } };
@@ -599,6 +615,7 @@ export class MatchRoom extends DurableObject<Env> {
       this.ctx.storage.transactionSync(() => {
         this.sql.exec("UPDATE seats SET status = 'active' WHERE seat = ?", seat.seat);
         this.touch();
+        this.startTurnClock();
       });
       fx.changed = true;
       return this.snapshot(accountID);
@@ -634,6 +651,7 @@ export class MatchRoom extends DurableObject<Env> {
           rating?.rated_matches ?? null,
         );
         this.touch();
+        this.startTurnClock();
       });
       fx.changed = true;
       return this.snapshot(player.id);
@@ -725,6 +743,7 @@ export class MatchRoom extends DurableObject<Env> {
         this.sql.exec("UPDATE match SET takeback_state = NULL, takeback_by = NULL WHERE id = 1");
         if (op === "endTurn") {
           this.sql.exec("UPDATE match SET current_seat = ? WHERE id = 1", other);
+          this.startTurnClock();
           // Requests addressed to the caller are dropped once its turn ends.
           this.sql.exec("DELETE FROM requests WHERE from_seat = ?", other);
         } else if (op === "endMatch") {
@@ -1038,8 +1057,66 @@ export class MatchRoom extends DurableObject<Env> {
   }
 
   private endMatchRow(): void {
-    this.sql.exec("UPDATE match SET is_ended = 1, current_seat = NULL, updated_at = ? WHERE id = 1", this.now());
+    this.sql.exec("UPDATE match SET is_ended = 1, current_seat = NULL, turn_deadline = NULL, updated_at = ? WHERE id = 1", this.now());
     this.sql.exec("DELETE FROM requests");
+  }
+
+  /** Clock only runs after the invitation has been accepted or the open seat joined. */
+  private startTurnClock(): void {
+    const m = this.matchRow();
+    if (!m || m.is_ended || m.current_seat === null ||
+        !this.seats().every((seat) => seat.status === "active" && seat.player_id !== null && !seat.deleted)) return;
+    this.sql.exec("UPDATE match SET turn_deadline = ? WHERE id = 1", this.now() + TURN_TIMEOUT_MS);
+  }
+
+  /** Existing matches get one hour from enrollment, so deployment cannot forfeit them immediately. */
+  async enrollTurnClock(): Promise<void> {
+    const m = this.matchRow();
+    if (!m || m.is_ended) return;
+    if (m.turn_deadline === null) this.startTurnClock();
+    const deadline = this.matchRow()?.turn_deadline;
+    if (deadline != null) {
+      // Retry enrollment if writing the lobby index failed. Preserve the existing deadline.
+      await this.ctx.storage.setAlarm(deadline);
+      await this.writeIndex();
+    }
+  }
+
+  /** Return true exactly once. The same guard runs for alarms and late RPCs. */
+  private expireTurn(): boolean {
+    const m = this.matchRow();
+    if (!m || m.is_ended || m.current_seat === null ||
+        m.turn_deadline === null || this.now() < m.turn_deadline) return false;
+    const loser = m.current_seat;
+    const started = new Set(this.playedRolls(m).map((roll) => roll.player)).size === 2;
+    this.ctx.storage.transactionSync(() => {
+      if (started) {
+        this.sql.exec("UPDATE seats SET status = 'done', outcome = CASE WHEN seat = ? THEN 'timeExpired' ELSE 'won' END", loser);
+      } else {
+        this.sql.exec("UPDATE seats SET status = 'done', outcome = 'none'");
+      }
+      this.sql.exec("UPDATE match SET revision = revision + 1, end_reason = ? WHERE id = 1", started ? "timeout" : "notPlayed");
+      this.endMatchRow();
+    });
+    return true;
+  }
+
+  /** Rolls belonging to submitted plies. Shared by start eligibility and rating. */
+  private playedRolls(m: MatchRow): RollRow[] {
+    let plies: PlyDice;
+    try {
+      plies = readPlyDice(m.data);
+    } catch {
+      return [];
+    }
+    const byPly = new Map<string, RollRow>();
+    for (const roll of this.sql.exec<RollRow>("SELECT * FROM rolls").toArray()) {
+      byPly.set(`${roll.game_index}/${roll.ply_index}`, roll);
+    }
+    return plies.flatMap((game, g) => game.flatMap((_, p) => {
+      const roll = byPly.get(`${g}/${p}`);
+      return roll ? [roll] : [];
+    }));
   }
 
   /** `seat` quits: outcome quit; a filled opponent seat wins; the match ends. */
@@ -1091,38 +1168,23 @@ export class MatchRoom extends DurableObject<Env> {
     const m = this.requireMatch();
     const seats = this.seats();
     if (seats.length !== 2 || seats.some((s) => s.player_id === null || s.deleted)) return { unrated: "seat" };
-    const score = (o: string) => (o === "won" ? 1 : o === "lost" || o === "quit" ? 0 : o === "tied" ? 0.5 : null);
+    const score = (o: string) => (o === "won" ? 1 : o === "lost" || o === "quit" || o === "timeExpired" ? 0 : o === "tied" ? 0.5 : null);
     const scores = seats.map((s) => score(s.outcome));
     if (scores.some((x) => x === null) || scores[0]! + scores[1]! !== 1) return { unrated: "no_result" };
-    let plies: PlyDice;
-    try {
-      plies = readPlyDice(m.data);
-    } catch {
-      return { unrated: "no_moves" };
-    }
-    const byPly = new Map<string, RollRow>();
-    for (const r of this.sql.exec<RollRow>("SELECT * FROM rolls").toArray()) byPly.set(`${r.game_index}/${r.ply_index}`, r);
-    const moved = new Set<string>();
+    const played = this.playedRolls(m);
+    if (new Set(played.map((roll) => roll.player)).size < 2) return { unrated: "no_moves" };
     // #282: the weighted-dice slider is rated too — each played roll at the level it was drawn
     // with (signed vs White), averaged into one per-game log-odds shift for White.
     const table = SLIDER_LOG_ODDS[m.variant];
     let whiteShift = 0;
-    let rolls = 0;
-    let unknownLevel = false;
-    plies.forEach((game, g) => game.forEach((_, p) => {
-      const roll = byPly.get(`${g}/${p}`);
-      if (!roll) return;
-      moved.add(roll.player);
-      rolls += 1;
+    for (const roll of played) {
       const level = roll.weighted ?? 0;
-      if (level === 0) return;
+      if (level === 0) continue;
       const step = table?.[Math.abs(level)];
-      if (step === undefined) unknownLevel = true;
-      else whiteShift += Math.sign(level) * step;
-    }));
-    if (moved.size < 2) return { unrated: "no_moves" };
-    if (unknownLevel) return { unrated: "handicap" };
-    const shiftWhite = rolls ? whiteShift / rolls : 0;
+      if (step === undefined) return { unrated: "handicap" };
+      whiteShift += Math.sign(level) * step;
+    }
+    const shiftWhite = whiteShift / played.length;
     return {
       sides: [
         { accountID: seats[0]!.player_id!, score: scores[0]! },
@@ -1171,8 +1233,16 @@ export class MatchRoom extends DurableObject<Env> {
     log.info("match.rated", { deltas: results.map((r) => r.delta) });
   }
 
-  /** Retry of a rating whose D1 write failed. */
   override async alarm(): Promise<void> {
+    if (this.expireTurn()) {
+      await this.changed("matchEnded");
+      return;
+    }
+    const m = this.matchRow();
+    if (m?.turn_deadline != null) {
+      await this.ctx.storage.setAlarm(m.turn_deadline);
+      return;
+    }
     await this.settleRating();
   }
 
@@ -1187,7 +1257,7 @@ export class MatchRoom extends DurableObject<Env> {
     // A seat still invited / matching, a decline, or a challenge closed before anyone
     // accepted (the invited seat's outcome stays none) never counts.
     const played =
-      seats.length === 2 &&
+      m.end_reason !== "notPlayed" && seats.length === 2 &&
       seats.every((s) => s.player_id !== null && (s.status === "active" || (s.status === "done" && s.outcome !== "none")))
         ? 1
         : 0;
@@ -1203,13 +1273,15 @@ export class MatchRoom extends DurableObject<Env> {
           state = "waitingForOpponent";
         else state = "theirTurn";
         return this.env.DB.prepare(
-          "INSERT INTO match_index (match_id, account_id, opponent_id, variant, target_wins, state, outcome, created_at, updated_at, played) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "INSERT INTO match_index (match_id, account_id, opponent_id, variant, target_wins, state, outcome, created_at, updated_at, played, turn_deadline, end_reason) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
             "ON CONFLICT (match_id, account_id) DO UPDATE SET opponent_id = excluded.opponent_id, " +
             "state = excluded.state, outcome = excluded.outcome, updated_at = excluded.updated_at, " +
-            "played = max(match_index.played, excluded.played) " +
+            "played = CASE WHEN excluded.end_reason = 'notPlayed' THEN 0 " +
+            "ELSE max(match_index.played, excluded.played) END, " +
+            "turn_deadline = excluded.turn_deadline, end_reason = excluded.end_reason " +
             "WHERE excluded.updated_at >= match_index.updated_at",
-        ).bind(m.match_id, s.player_id, other.player_id, m.variant, m.target_wins, state, s.outcome, m.created_at, m.updated_at, played);
+        ).bind(m.match_id, s.player_id, other.player_id, m.variant, m.target_wins, state, s.outcome, m.created_at, m.updated_at, played, m.turn_deadline, m.end_reason);
       });
     if (!statements.length) return;
     try {
@@ -1272,7 +1344,7 @@ export class MatchRoom extends DurableObject<Env> {
       return;
     }
     const m = this.matchRow();
-    if (!m || m.is_ended || m.current_seat === null) return;
+    if (!m || m.is_ended || m.current_seat === null || (m.turn_deadline !== null && this.now() >= m.turn_deadline)) return;
     const seats = this.seats();
     const holder = seats.find((s) => s.seat === m.current_seat);
     if (!holder || holder.player_id !== tag.accountID || holder.status !== "active" || holder.deleted) return;

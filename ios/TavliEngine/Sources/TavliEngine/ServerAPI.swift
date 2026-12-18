@@ -397,6 +397,10 @@ public enum ServerAPI {
         public init(action: Action) { self.action = action }
     }
 
+    public enum MatchEndReason: String, Codable, Equatable, Sendable {
+        case timeout, notPlayed
+    }
+
     /// `OnlineMatchSnapshot` plus the server-held state.
     public struct MatchSnapshot: Codable, Equatable, Sendable {
         public var matchID: String
@@ -417,6 +421,8 @@ public enum ServerAPI {
         public var requests: [OutOfTurnRequest]
         public var createdAt: Int64
         public var updatedAt: Int64
+        public var turnDeadline: Int64?
+        public var endReason: MatchEndReason?
         /// #281, ended matches: whether the result counted for the ratings (nil = running / not settled).
         public var rated: Bool?
         /// Who starts games 2+: "loser" (set at creation while the server's minimum app
@@ -477,6 +483,8 @@ public enum ServerAPI {
         /// The caller's outcome.
         public var outcome: MatchOutcome
         public var updatedAt: Int64
+        public var turnDeadline: Int64?
+        public var endReason: MatchEndReason?
         /// #287: the caller's open invite for this match's empty seat (share it again / cancel).
         public var invite: InviteRef?
         /// #301: the direct challenge this match started as.

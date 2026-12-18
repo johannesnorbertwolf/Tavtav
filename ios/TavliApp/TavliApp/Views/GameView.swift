@@ -47,7 +47,7 @@ struct GameView: View {
 
     /// Online-match presentation context (#134). Non-nil switches the chrome into
     /// online mode: the board locks on the opponent's turn, the turn status shows a
-    /// waiting state, Save/Resign collapse to a single "Leave match", and the win
+    /// waiting state, the player may resign the current game, and the win
     /// overlay returns to the lobby instead of offering a rematch. The session itself
     /// is an ordinary human-vs-human `GameSession`; only the chrome changes.
     struct Online {
@@ -60,8 +60,8 @@ struct GameView: View {
         var banner: String?
         /// Back to the lobby, keeping the match (the game continues later).
         var onBack: () -> Void
-        /// Forfeit the match (after the player confirms) and return to the lobby.
-        var onLeave: () -> Void
+        var turnDeadline: Int64? = nil
+        var timeoutResult: String? = nil
         /// Give up the current game only (the match goes on): on the local turn.
         var canResignGame: Bool = false
         var onResignGame: () -> Void = {}
@@ -171,8 +171,6 @@ struct GameView: View {
     /// computer, the side on move in a two-player game. Captured on tap and passed to
     /// `surrender(as:)`, so the side named is the side that resigns.
     @State private var surrenderingColor: TavliEngine.Color? = nil
-    /// Online (#134): confirm before forfeiting a match.
-    @State private var showForfeitConfirm = false
     /// Online: confirm before giving up the current game.
     @State private var showResignGameConfirm = false
     @State private var surrenderChanceLine: String? = nil
@@ -197,7 +195,7 @@ struct GameView: View {
 
     /// Whether the local player may touch the board: always offline, only on the
     /// local player's turn online (#134).
-    private var boardInteractive: Bool { online?.isLocalTurn ?? true }
+    private var boardInteractive: Bool { online.map { $0.isLocalTurn && !$0.isMatchOver } ?? true }
     /// Online, the opponent's turn: either player may roll a game's first roll (the session
     /// checks the rest, `canRollForRemoteMover`).
     private var rollsForOpponent: Bool {
@@ -256,6 +254,9 @@ struct GameView: View {
                                    onAsk: online.onAskTakeback)
             } else {
                 TurnIndicatorView(session: session, naming: naming)
+            }
+            if let online, !online.isMatchOver, let deadline = online.turnDeadline {
+                OnlineTurnDeadline(milliseconds: deadline)
             }
             if let banner = online?.banner {
                 Text(banner)
@@ -368,7 +369,13 @@ struct GameView: View {
                     .padding(.top, 64)
                 }
 
-                if let fullTavli, case .gameOver = session.phase {
+                if let online, let title = online.timeoutResult {
+                    SColor.black.opacity(0.65).ignoresSafeArea()
+                    GameOverCard(title: title, subtitle: online.rating.resultLine,
+                                 primary: GameOverAction(label: String(localized: "Back"),
+                                                         icon: "chevron.left", action: online.onBack),
+                                 onReview: onlineReview) { EmptyView() }
+                } else if let fullTavli, case .gameOver = session.phase {
                     // Full Tavli (#144): the leg's result + running score, then
                     // "Continue" to the between-legs screen / the final result. Review
                     // only when the leg's model is bundled (it needs the agent).
@@ -478,23 +485,21 @@ struct GameView: View {
             // game in place and clears the auto-save slot via `onAutosave`. In the tournament
             // `onGiveUp` takes over: it concedes the match but keeps the in-progress
             // game saved (resumable) and returns to the tournament.
-            // Online (#134): forfeiting is final, so it is confirmed; Back keeps the match.
-            .alert("Give up this game?", isPresented: $showResignGameConfirm) {
+            .alert("Resign this game?", isPresented: $showResignGameConfirm) {
                 Button("Keep playing", role: .cancel) {}
-                Button("Give up", role: .destructive) { online?.onResignGame() }
+                Button("Resign game", role: .destructive) { online?.onResignGame() }
             } message: {
-                Text("\(online?.opponentName ?? "") wins this game.")
+                let opponent = online?.opponentName ?? ""
+                if let match, match.state.score(for: match.localColor.opponent) + 1 < match.state.targetWins {
+                    Text("Your opponent wins this game. The series continues.")
+                } else {
+                    Text("\(opponent) wins this game.")
+                }
             }
             .alert(String(localized: "\(online?.opponentName ?? "") asks to take back their last move"),
                    isPresented: Binding(get: { online?.takeback == .incoming }, set: { _ in })) {
                 Button("Accept") { online?.onAnswerTakeback(true) }
                 Button("Decline", role: .cancel) { online?.onAnswerTakeback(false) }
-            }
-            .alert("Forfeit this match?", isPresented: $showForfeitConfirm) {
-                Button("Keep playing", role: .cancel) {}
-                Button("Forfeit", role: .destructive) { online?.onLeave() }
-            } message: {
-                Text("\(online?.opponentName ?? "") wins the match. To continue later instead, use the back button.")
             }
             // Two players (aiColor == nil): the title names the side giving up and the
             // message the winner; the win-chance line is vs the computer only.
@@ -633,7 +638,7 @@ struct GameView: View {
     /// Begin the surrender flow (#74): a single confirmation. Vs the computer it mentions
     /// the remaining win chance (equity for 2-point variants, #143) only above the
     /// threshold; in a two-player game it names who gives up and who wins instead.
-    /// Never online (the online chrome offers "Leave match" instead).
+    /// Online resignation uses the match controller.
     private func onSurrenderTapped() {
         guard online == nil, let resigning = session.surrenderingColor else { return }
         surrenderingColor = resigning
@@ -766,13 +771,7 @@ struct GameView: View {
             Spacer(minLength: 0)
             if !session.isTerminal && !(online?.isMatchOver ?? false) {
                 if let online {
-                    // Online (#134): "Resign" gives up this game (on your turn), "Leave
-                    // match" forfeits the whole match; in-turn controls only on your move.
-                    AdaptiveRow(spacing: 12) {
-                        SurrenderButton { showResignGameConfirm = true }
-                            .disabled(!online.canResignGame)
-                        LeaveButton { showForfeitConfirm = true }
-                    }
+                    resignGameButton(enabled: online.canResignGame)
                     if online.isLocalTurn { ControlsView(session: session) }
                 } else {
                     if !session.isFinishing {
@@ -815,6 +814,14 @@ struct GameView: View {
 
     // Portrait: one organized bar (#101) — navigation/actions leading, borne-off
     // counters trailing. The turn status lives down by the board, not here.
+    private func resignGameButton(enabled: Bool) -> some View {
+        Button(role: .destructive) { showResignGameConfirm = true } label: {
+            Label("Resign game", systemImage: "flag.fill")
+        }
+        .buttonStyle(ChromeButton(role: .destructive))
+        .disabled(!enabled)
+    }
+
     private var portraitTopBar: some View {
         HStack(spacing: 8) {
             if showsBackButton {
@@ -824,8 +831,8 @@ struct GameView: View {
             handicapTag(compact: true)   // only in a handicap game (#148) / always online (#272)
             fairDiceNote                 // #282, online before the first roll
             if !session.isTerminal && !(online?.isMatchOver ?? false) {
-                if online != nil {
-                    LeaveButton { showForfeitConfirm = true }
+                if let online {
+                    resignGameButton(enabled: online.canResignGame)
                 } else {
                     if !session.isFinishing {
                         SaveButton(action: presentSaveDialog)
@@ -924,12 +931,9 @@ struct GameView: View {
             if !session.isTerminal && !session.isFinishing && !(online?.isMatchOver ?? false) {
                 if let online {
                     Button(role: .destructive) { showResignGameConfirm = true } label: {
-                        Label("Resign", systemImage: "flag.fill")
+                        Label("Resign game", systemImage: "flag.fill")
                     }
                     .disabled(!online.canResignGame)
-                    Button(role: .destructive) { showForfeitConfirm = true } label: {
-                        Label("Leave match", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
                 } else {
                     Button(action: presentSaveDialog) {
                         Label("Save", systemImage: "square.and.arrow.down")
@@ -1122,23 +1126,6 @@ private struct SettingsButton: View {
         }
         .buttonStyle(ChromeButton(role: .secondary))
         .accessibilityLabel("Settings")
-    }
-}
-
-/// Online (#134): forfeit the match and return to the lobby. The one exit from an
-/// online game (there is no local save to fall back on), so it carries the kit's
-/// destructive role like Resign.
-private struct LeaveButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                Text("Leave match")
-            }
-        }
-        .buttonStyle(ChromeButton(role: .destructive))
     }
 }
 

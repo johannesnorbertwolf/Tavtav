@@ -40,6 +40,7 @@ import {
   declineMatch,
   endMatch,
   endTurn,
+  enrollLegacyTurnClocks,
   listMatches,
   loadMatch,
   matchSocket,
@@ -197,6 +198,7 @@ export default {
 
   async scheduled(controller, env, ctx): Promise<void> {
     const log = new Logger({ service: SERVICE_NAME, env: env.ENVIRONMENT, cron: controller.cron });
+    ctx.waitUntil(enrollLegacyTurnClocks(env).catch((error) => log.error("matches.enroll_failed", { error })));
     ctx.waitUntil(checkUsage(env, log, { now: controller.scheduledTime }));
     ctx.waitUntil(
       pruneSessions(env, controller.scheduledTime)
