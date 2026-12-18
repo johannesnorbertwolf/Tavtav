@@ -23,11 +23,10 @@ struct RootView: View {
     @State private var session: GameSession?
     @State private var humanColor: EngineColor = .white
     /// The running best-of-three score (#145), non-nil only while a match is in
-    /// progress. In-memory only — a match isn't resumed across app launches (out of
-    /// scope per #145); a cold-launch autosave resumes as a standalone single game.
+    /// progress. A terminal save already includes the finished game in the score.
     @State private var match: MatchState?
     /// The running Full Tavli session (#144), non-nil from its first leg until the
-    /// player leaves it. Unlike `match` it is persisted: every autosave of one of its
+    /// player leaves it. Like `match` it is persisted: every autosave of one of its
     /// legs carries it (`GameSave.fullTavli`), so a relaunch resumes mid-leg or on the
     /// between-legs screen.
     @State private var fullTavli: FullTavliSession?
@@ -104,6 +103,7 @@ struct RootView: View {
             _session = State(initialValue: resumed.session)
             _humanColor = State(initialValue: resumed.humanColor)
             _autosaveName = State(initialValue: resumed.name)
+            _match = State(initialValue: resumed.match)
             _fullTavli = State(initialValue: resumed.fullTavli)
             _fullTavliScreen = State(initialValue: resumed.screen)
         } else {
@@ -145,7 +145,7 @@ struct RootView: View {
                         }
                     },
                     onSave: { name in
-                        _ = try? store.writeManual(session.snapshot(name: name, fullTavli: fullTavli))
+                        _ = try? store.writeManual(session.snapshot(name: name, fullTavli: fullTavli, offlineMatch: match))
                     },
                     onAutosave: persistAutosave,
                     match: match.map { ms in
@@ -354,7 +354,11 @@ struct RootView: View {
                 // Advance the best-of-three score (#145), if a match is in progress, so
                 // the match scoreboard + transition overlay reflect this game's result.
                 // Points count (a double game scores 2); a draw scores nothing.
-                self.match?.recordGame(winner: winner, points: points)
+                if var score = self.match {
+                    score.recordGame(winner: winner, points: points)
+                    self.match = score
+                    Self.persist(session: session, fullTavli: nil, match: score, name: name, store: store)
+                }
                 // Advance the Full Tavli session (#144) and persist the between-legs
                 // state right away (finished leg + updated score), so quitting on the
                 // leg overlay or the transition screen resumes exactly there.
@@ -379,19 +383,17 @@ struct RootView: View {
     private func persistAutosave() {
         guard let session, !Self.isDebugSeededGame else { return }
         let name = autosaveName.isEmpty ? Self.newAutosaveName() : autosaveName
-        Self.persist(session: session, fullTavli: fullTavli, name: name, store: store)
+        Self.persist(session: session, fullTavli: fullTavli, match: match, name: name, store: store)
     }
 
-    /// The autosave write itself. A finished game is cleared — except a finished leg of
-    /// an unfinished Full Tavli session (#144), which is kept together with the session
-    /// so a relaunch lands on the between-legs screen. A completed session is cleared.
+    /// Keep a terminal board only while the series still needs a transition screen.
     @MainActor
     private static func persist(session: GameSession, fullTavli: FullTavliSession?,
-                                name: String, store: SaveStore) {
-        if session.isTerminal && (fullTavli?.isComplete ?? true) {
+                                match: MatchState? = nil, name: String, store: SaveStore) {
+        if session.isTerminal && (fullTavli?.isComplete ?? true) && (match?.isComplete ?? true) {
             store.clearAutosave()
         } else {
-            try? store.writeAutosave(session.snapshot(name: name, fullTavli: fullTavli))
+            try? store.writeAutosave(session.snapshot(name: name, fullTavli: fullTavli, offlineMatch: match))
         }
     }
 
@@ -513,7 +515,7 @@ struct RootView: View {
     /// Start the next game of the current match (#145), without an opening-roll
     /// ceremony — the previous game's loser starts (`MatchState.loserStarts`).
     private func startNextMatchGame() {
-        guard let match else { return }
+        guard let match, !match.isComplete, session?.isTerminal == true else { return }
         // A handicap match (#148) keeps the setup the match started with — its final
         // values if it was adjusted during the game (#236) — every game gets fresh tokens
         // and is not "adjusted" itself, and "moves first" overrides the loser-starts
@@ -525,6 +527,7 @@ struct RootView: View {
                                        for: handicap, default: match.currentStartingPlayer),
                                    variant: currentVariant,
                                    handicap: handicap)
+        persistAutosave()
     }
 
     /// Start a brand-new match after one has finished (#145, the win overlay's
@@ -564,6 +567,7 @@ struct RootView: View {
         var name: String
         var fullTavli: FullTavliSession?
         var screen: FullTavliScreen?
+        var match: MatchState? = nil
     }
 
     /// Rebuild what `save` resumes into, or `nil` when it can't be (vs-AI model missing).
@@ -598,7 +602,7 @@ struct RootView: View {
                                    autoRoll: AppSettings.autoRoll,
                                    handicapAgent: handicapAgent)
         return Resumed(session: s, humanColor: human, name: save.name,
-                       fullTavli: fullTavli, screen: nil)
+                       fullTavli: fullTavli, screen: nil, match: save.offlineMatch)
     }
 
     /// Load a saved game (from the picker list) and switch into it, carrying its
@@ -613,10 +617,10 @@ struct RootView: View {
         guard let resumed = Self.prepareResume(save) else { return }
         humanColor = resumed.humanColor
         autosaveName = resumed.name
-        match = nil   // a resumed single game is standalone (#145); Full Tavli resumes (#144)
+        match = resumed.match
         fullTavli = resumed.fullTavli
         fullTavliScreen = resumed.screen
-        resumed.session?.start()
+        if let game = resumed.session, !game.isTerminal { game.start() }
         session = resumed.session
     }
 
@@ -631,6 +635,7 @@ struct RootView: View {
         guard let save = store.loadAutosave(), let resumed = prepareResume(save) else { return nil }
         if resumed.screen == .result { store.clearAutosave() }   // shown once, then gone
         if let s = resumed.session {
+            if s.isTerminal && save.betweenMatchGames { return resumed }
             guard !s.isTerminal else {
                 store.clearAutosave()
                 return nil

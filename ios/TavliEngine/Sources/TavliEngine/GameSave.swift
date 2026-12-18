@@ -232,6 +232,12 @@ public struct GameSave: Codable, Equatable {
     /// game. Written only when present (older readers ignore the key; older files decode
     /// as `nil`), so it never changes the schema version.
     public var fullTavli: FullTavliSession?
+    /// Offline series score. A terminal save already includes this game's result.
+    public var offlineMatch: MatchState?
+
+    public var betweenMatchGames: Bool {
+        offlineMatch?.isComplete == false && record.result != nil
+    }
     /// The roll of the turn in progress (#171), or `nil` when no roll is pending (the
     /// mover is awaiting a roll, or the game is over). The mover is implied by the
     /// history (turns alternate from `startingPlayer`). Written only when present —
@@ -292,7 +298,7 @@ public struct GameSave: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, gameId, name, savedAt, startingPlayer, aiColor, outcome, history, analysis, variant
-        case points, fullTavli, pendingRoll, handicap, aiLevel4, logInfo
+        case points, fullTavli, offlineMatch, pendingRoll, handicap, aiLevel4, logInfo
         case legacyAiLevel = "aiLevel"
     }
 
@@ -314,6 +320,7 @@ public struct GameSave: Codable, Equatable {
         analysis = try c.decodeIfPresent([AnalysisEntry].self, forKey: .analysis)
         variant = try c.decodeIfPresent(String.self, forKey: .variant) ?? GameVariants.defaultID
         points = try c.decodeIfPresent(Int.self, forKey: .points)
+        offlineMatch = try c.decodeIfPresent(MatchState.self, forKey: .offlineMatch)
         fullTavli = try c.decodeIfPresent(FullTavliSession.self, forKey: .fullTavli)
         // Tolerant (#171): a malformed or out-of-range roll is dropped, never fatal.
         let roll = (try? c.decodeIfPresent(PendingRoll.self, forKey: .pendingRoll)) ?? nil
@@ -350,6 +357,7 @@ public struct GameSave: Codable, Equatable {
         try c.encodeIfPresent(analysis, forKey: .analysis)
         try c.encode(variant, forKey: .variant)
         try c.encodeIfPresent(points, forKey: .points)
+        try c.encodeIfPresent(offlineMatch, forKey: .offlineMatch)
         try c.encodeIfPresent(fullTavli, forKey: .fullTavli)
         try c.encodeIfPresent(pendingRoll, forKey: .pendingRoll)
         try c.encodeIfPresent(handicap, forKey: .handicap)
@@ -430,10 +438,11 @@ public extension GameSession {
     /// Capture the current game as a leg of a Full Tavli session (#144): the save
     /// carries `fullTavli` so a resume lands back in the session — mid-leg, or on the
     /// between-legs screen when this leg is already over. `nil` = a standalone game.
-    func snapshot(name: String, fullTavli: FullTavliSession?, savedAt: Date = Date()) -> GameSave {
+    func snapshot(name: String, fullTavli: FullTavliSession?, offlineMatch: MatchState? = nil, savedAt: Date = Date()) -> GameSave {
         var save = GameSave(record: record, name: name, savedAt: savedAt,
                             analysis: inPlayAnalysis.isEmpty ? nil : inPlayAnalysis)
         save.fullTavli = fullTavli
+        save.offlineMatch = fullTavli == nil ? offlineMatch : nil
         save.pendingRoll = pendingRoll
         save.handicap = handicap   // live tokens (#148); nil for a normal game
         return save

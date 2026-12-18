@@ -1588,8 +1588,11 @@ for m = 0…8 both sides. Every replay from the start goes through
   turns are not refunded. A reroll still tumbling is discarded (`handicapEpoch`).
 - **Best-of-three (#148 follow-up)** — every game of an offline best-of-three gets the match's
   setup with fresh tokens (a new session per game); `HandicapSetup.startingPlayer(for:default:)`
-  lets "moves first" override the match's loser-starts starter. A resumed autosave is still a
-  standalone game, with its handicap restored.
+  lets "moves first" override the match's loser-starts starter. Autosaves and manual saves keep the handicap
+  and optional `offlineMatch` score (#363). A completed game in an unfinished series
+  already includes its points in the score. Resume reopens the result overlay without
+  firing completion callbacks. Starting the next game immediately replaces the saved
+  transition. Saves without a series field continue as standalone games.
 - **Hints** — `canHint` / `requestHint()`: full-strength `getBestMove` (`SearchConfig.standard`,
   2-ply) on a board copy off the main actor; publishes `hint` (`[from, to]` pairs) without playing;
   charged only when it arrives; cleared on the next checker move / new turn (`hintEpoch`).

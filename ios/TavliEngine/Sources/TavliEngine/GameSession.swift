@@ -2390,6 +2390,14 @@ public final class GameSession: ObservableObject {
         if let id = save.gameId { session.record.gameId = id }
         session.replay(save.history)
         session.restoreAnalysis(save.analysis ?? [])
+        // A resignation can end a game with a playable board. Restore the already
+        // scored transition directly, without firing game-finished callbacks again.
+        if save.offlineMatch != nil, let result = save.record.result {
+            session.record.outcome = result.winner
+            session.record.isDraw = result.isDraw
+            session.record.points = save.points
+            session.phase = .gameOver(winner: result.winner)
+        }
         // Restore the roll of the turn in progress (#171); `start()` re-enters that
         // turn with it. Invalid dice (already dropped on decode) or a finished game
         // fall back to awaiting a roll, as before.

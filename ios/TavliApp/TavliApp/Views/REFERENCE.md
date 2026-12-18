@@ -1304,7 +1304,7 @@ too), and `match.recordGame(winner:points:)`.
   (system face, bold, monospaced — lining figures like the in-game scoreboard; the Cormorant
   display face's old-style numerals read "o — ɪ"). Continue sets `fullTavliScreen` to `.transition`
   (`FullTavliTransitionView`) or `.result` (`FullTavliResultView`, "New Full Tavli").
-- **Persistence.** `persist(session:fullTavli:name:store:)` writes `snapshot(name:fullTavli:)`;
+- **Persistence.** `persist(session:fullTavli:match:name:store:)` writes `snapshot(name:fullTavli:offlineMatch:)`;
   a terminal game is cleared only when there is no unfinished session. Manual saves carry the
   session too. `prepareResume` (picker + cold launch) reconciles via
   `FullTavliSession.resume(savedGame:)`: mid-leg → the replayed session, between legs → the
