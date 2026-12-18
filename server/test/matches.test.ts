@@ -475,6 +475,40 @@ describe("WebSocket", () => {
     sb.ws.close(1000);
   });
 
+  it.each([1, 2])("supports a deciding game after %i draw(s) (#362)", async (draws) => {
+    const variant = "plakoto_standard";
+    const { a, b, id } = await started(variant);
+    const previous = [
+      ...Array.from({ length: draws }, () => ({ drawn: true, plies: [] })),
+      { winnerRaw: "W", plies: [] },
+      { winnerRaw: "B", plies: [] },
+    ];
+    const gameIndex = previous.length;
+    const game = (...rolls: RollRecord[]) => payload([], {
+      variant,
+      games: [...previous, { plies: rolls.map(({ die1, die2 }) => ({ die1, die2, halfMoves: [] })) }],
+    });
+    await ok(await write(a, id, "save-turn", 0, game()), MatchSnapshot);
+    await fails(await call("POST", `/v1/matches/${id}/roll`, { gameIndex: gameIndex + 2, plyIndex: 0 }, a.token),
+      400, "bad_request", "plyIndex");
+    const first = await roll(b, id, gameIndex, 0);
+    expect(await roll(a, id, gameIndex, 0)).toEqual(first);
+    expect((await load(b, id)).lastRoll).toEqual(first);
+    const sa = await socket(a, id);
+    const sb = await socket(b, id);
+    const hand = { gameIndex, plyIndex: 0, seq: 1, slot: 1 };
+    sa.ws.send(JSON.stringify({ type: "hand", hand }));
+    await expect.poll(() => sb.messages.find((m) => m.type === "hand")).toMatchObject({ hand });
+    sa.ws.close();
+    sb.ws.close();
+    await ok(await write(a, id, "end-turn", 1, game(first)), MatchSnapshot);
+    const second = await roll(b, id, gameIndex, 1);
+    await ok(await write(b, id, "end-match", 2, game(first, second), { outcome: "won" }), MatchSnapshot);
+    const done = await load(a, id);
+    expect(done).toMatchObject({ isEnded: true, rated: true, lastRoll: second });
+    for (const player of done.participants) expect(player.ratingChange).toBeDefined();
+  });
+
   it("relays the turn holder's hand to the opponent only, never stored (#280)", async () => {
     const { a, b, id } = await started();
     const sa = await socket(a, id);

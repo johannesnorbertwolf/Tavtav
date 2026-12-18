@@ -358,7 +358,8 @@ The roller asks the server for its dice; no client can choose them.
   the ply the game waits for: the next ply of the stored last game
   (`gameIndex = games − 1, plyIndex = its plies`) or the first ply of the game the caller is
   starting (`gameIndex = games, plyIndex 0`, its write may still be on the way); anything
-  else → 400 `path: plyIndex` (no rolling ahead). The snapshot's `lastRoll` is the newest
+  else → 400 `path: plyIndex` (no rolling ahead). Draws can extend a series beyond game three.
+  Roll requests, recorded rolls and live hands share a zero-based game index bounded by the payload byte limit. The snapshot's `lastRoll` is the newest
   roll; the `roll` socket message tells the sockets at once (the app shows the dice from the
   mover's live write, which follows immediately).
 - **Fair dice** (`diceHandicap.whiteLevel == 0`): two independent faces from

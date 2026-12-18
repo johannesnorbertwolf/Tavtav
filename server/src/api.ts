@@ -273,9 +273,13 @@ export const DiceHandicap = object({
 });
 export type DiceHandicap = Infer<typeof DiceHandicap>;
 
+// Draws can extend a series beyond three games. Each previous game costs
+// at least one payload byte. MatchRoom checks the actual roll position.
+const GameIndex = int({ min: 0, max: MAX_PAYLOAD_BYTES });
+
 /** A roll the server drew (RollRequest → this). One per (gameIndex, plyIndex). */
 export const RollRecord = object({
-  gameIndex: int({ min: 0, max: 2 }),
+  gameIndex: GameIndex,
   plyIndex: int({ min: 0, max: 2000 }),
   player: Color,
   die1: int({ min: 1, max: 6 }),
@@ -461,7 +465,7 @@ export type DiceChangeRequest = Infer<typeof DiceChangeRequest>;
 
 /** roll body: the turn holder asks the server for its dice. */
 export const RollRequest = object({
-  gameIndex: int({ min: 0, max: 2 }),
+  gameIndex: GameIndex,
   /** = the current game's plies.count: the ply this roll starts. */
   plyIndex: int({ min: 0, max: 2000 }),
   /**
@@ -682,7 +686,7 @@ export const MatchEvent = literal(
  * Relayed to the other participant's sockets at once and never stored.
  */
 export const LiveHand = object({
-  gameIndex: int({ min: 0, max: 2 }),
+  gameIndex: GameIndex,
   plyIndex: int({ min: 0, max: 2000 }),
   seq: int({ min: 0 }),
   slot: nullable(int({ min: 0, max: 27 })),

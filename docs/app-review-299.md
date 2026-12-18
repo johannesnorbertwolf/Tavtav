@@ -4,7 +4,13 @@
 
 **Fix the online draw boundary first.** A legal fourth game can start on the client and then fail to obtain its first roll. The next priority is keeping the score when an offline series resumes.
 
-## Open findings in priority order
+## Integration update · 18 December 2026
+
+The local server now accepts deciding games after draws (#362). Both the fourth and fifth game tests exercise opening rolls, reconnect, live hands, turn changes and rating. The fix still needs deployment. The next recovery priority is #363. The setup button and drill feedback proposals are tracked separately in #367 and #368.
+
+The integrated build includes continuous remote checker landings and the full-width handicap slider. All 124 focused Swift tests, 241 server tests, lint and three local end-to-end tests passed. Physical two-device visual confirmation remains pending.
+
+## Findings at the review baseline
 
 | Priority | What a player experiences | Evidence and follow-up |
 |---|---|---|
