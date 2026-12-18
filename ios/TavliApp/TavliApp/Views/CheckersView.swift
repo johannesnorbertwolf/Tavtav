@@ -211,15 +211,11 @@ struct AIFlightCheckerView: View {
     /// Pre-hop display stacks (the flying checker is still counted at `from`),
     /// used to derive the lift-off and landing slots.
     let stacks: [[TavliEngine.Color]]
-    /// Lift-off point instead of the source stack (#280): where the online opponent let
-    /// the checker go, so it settles from there.
-    var startOverride: CGPoint? = nil
 
     var body: some View {
         // Lift off from the top visible checker of the source stack; land on
         // the next visible slot of the destination (capped at the 5-stack).
-        let start = startOverride ?? geo.checkerCenter(point: from,
-                                                       slot: max(0, min(stacks[from].count, 5) - 1))
+        let start = geo.checkerCenter(point: from, slot: max(0, min(stacks[from].count, 5) - 1))
         let end = geo.checkerCenter(point: to,
                                     slot: min(stacks[to].count, 4))
         ArcFlightView(geo: geo, color: color, start: start, end: end, duration: duration)

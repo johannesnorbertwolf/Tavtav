@@ -1407,7 +1407,7 @@ public final class GameSession: ObservableObject {
                                                 to: hop.to.position,
                                                 color: mover,
                                                 duration: timings.aiMoveAnimationDuration,
-                                                start: s.takeDroppedHand(fromSource: hop.from.position))
+                                                start: s.takeMovingRemoteHand(fromSource: hop.from.position))
                 await Self.sleep(timings.aiMoveAnimationDuration)
                 guard let landed = live() else { return }
                 landed.game.variant.applyHalfMove(hop, on: landed.game.board)
@@ -2036,6 +2036,10 @@ public final class GameSession: ObservableObject {
             if remoteHand?.dropped != true { clearRemoteHand() }
             return
         }
+        // A move can overtake its drop message. Don't lift the same checker a second time.
+        if hand.dropped, remoteHand == nil, let hop = aiHopInFlight, hop.start != nil,
+           slot == BoardLayout.displaySlot(forSource: hop.from, variant: game.variant,
+                                           boardSize: game.board.boardSize) { return }
         let next = RemoteHand(slot: slot, location: hand.location, dropped: hand.dropped,
                               plyIndex: plyIndex)
         guard next != remoteHand else { return }
@@ -2059,14 +2063,14 @@ public final class GameSession: ObservableObject {
         if remoteHand != nil { remoteHand = nil }
     }
 
-    /// A dropped checker taken off the opponent's hand by the hop that moves it: the
-    /// spot it was let go at, or `nil` when the hand held no dropped checker there.
-    private func takeDroppedHand(fromSource position: Int) -> HandPoint? {
-        guard let hand = remoteHand, hand.dropped,
+    /// Hand and move updates can travel separately. A matching live drag is a
+    /// valid starting point even when the final drop sample has not arrived yet.
+    /// A tap-only selection has no location, so it still uses the normal arc.
+    private func takeMovingRemoteHand(fromSource position: Int) -> HandPoint? {
+        guard let hand = visibleRemoteHand, let spot = hand.location,
               hand.slot == BoardLayout.displaySlot(forSource: position, variant: game.variant,
                                                    boardSize: game.board.boardSize)
         else { return nil }
-        let spot = hand.location
         clearRemoteHand()
         return spot
     }
@@ -2186,7 +2190,7 @@ public final class GameSession: ObservableObject {
                                                     from: hop.from.position, to: hop.to.position,
                                                     color: hop.color,
                                                     duration: timings.aiMoveAnimationDuration,
-                                                    start: s.takeDroppedHand(fromSource: hop.from.position))
+                                                    start: s.takeMovingRemoteHand(fromSource: hop.from.position))
                     await Self.sleep(timings.aiMoveAnimationDuration)
                     guard let landed = live() else { return }
                     landed.aiHopInFlight = nil

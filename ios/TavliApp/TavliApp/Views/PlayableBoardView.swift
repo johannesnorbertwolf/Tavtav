@@ -137,7 +137,8 @@ struct PlayableBoardView: View {
             // The online opponent's hand (#280): picked (ringed) or in the air (drawn
             // below, one fewer at its source like a local drag).
             let remoteHand = liveDrag == nil ? session.visibleRemoteHand : nil
-            let remoteInAir = remoteHand.flatMap { hand -> (slot: Int, at: CGPoint)? in
+            let visualHand = session.aiHopInFlight?.start == nil ? remoteHand : nil
+            let remoteInAir = visualHand.flatMap { hand -> (slot: Int, at: CGPoint)? in
                 guard let spot = hand.location, !boardStacks[hand.slot].isEmpty else { return nil }
                 return (hand.slot, geo.screenPoint(forUnit: CGPoint(x: spot.x, y: spot.y)))
             }
@@ -222,23 +223,18 @@ struct PlayableBoardView: View {
                     DraggedCheckerView(geo: geo, location: sb.position, color: sb.color)
                 }
 
-                // The online opponent's checker in their hand (#280), gliding between
-                // the positions their board reports.
-                if let air = remoteInAir, let color = boardStacks[air.slot].last {
-                    RemoteHandCheckerView(geo: geo, location: air.at, color: color)
-                        .animation(.linear(duration: 0.1), value: air.at)
+                // Keep one animatable disc across the hand → landing handoff.
+                // Swapping it for the regular arc can jump away from the position
+                // that SwiftUI is still interpolating for the last drag update.
+                if let floating = remoteFloatingChecker(in: geo, stacks: boardStacks, air: remoteInAir) {
+                    RemoteHandCheckerView(geo: geo, location: floating.point, color: floating.color)
+                        .animation(floating.motion, value: floating.point)
                 }
 
-                // The AI's checker arcs above all layers while a hop is in
-                // flight (#93). `.id` forces a fresh view per hop so the flight
-                // restarts even when consecutive hops share endpoints (a Pasch
-                // moving two checkers along the same route).
-                if let hop = session.aiHopInFlight, let from = hopFrom {
+                // Tap-to-move and computer moves still take the normal arc.
+                if let hop = session.aiHopInFlight, hop.start == nil, let from = hopFrom {
                     AIFlightCheckerView(from: from, to: hop.to, color: hop.color,
-                                        duration: hop.duration, geo: geo, stacks: boardStacks,
-                                        startOverride: hop.start.map {
-                                            geo.screenPoint(forUnit: CGPoint(x: $0.x, y: $0.y))
-                                        })
+                                        duration: hop.duration, geo: geo, stacks: boardStacks)
                         .id(hop.id)
                 }
 
@@ -295,6 +291,19 @@ struct PlayableBoardView: View {
         // #185: the physical board never mirrors under a right-to-left language — point
         // numbering, drag gestures and hit-testing all assume LTR geometry.
         .boardLayoutDirection()
+    }
+
+    private func remoteFloatingChecker(
+        in geo: BoardGeometry, stacks: [[TavliEngine.Color]], air: (slot: Int, at: CGPoint)?
+    ) -> (point: CGPoint, color: TavliEngine.Color, motion: Animation)? {
+        if let hop = session.aiHopInFlight, hop.start != nil {
+            let end = geo.checkerCenter(point: hop.to, slot: min(stacks[hop.to].count, 4))
+            return (end, hop.color, .easeOut(duration: hop.duration))
+        }
+        if let air, let color = stacks[air.slot].last {
+            return (air.at, color, .linear(duration: 0.1))
+        }
+        return nil
     }
 
     /// Compact per-point checker counts, exposed for UI tests to assert board

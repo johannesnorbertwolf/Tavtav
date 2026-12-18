@@ -1246,7 +1246,10 @@ dragged (a lifted checker glides between the reported spots), and where it is le
   only, the turn on the board only, slots 0…27). An emptied hand keeps a **dropped** checker:
   it waits at the drop spot until the hop that moves it starts — preview (`driveRemoteTurn`) or
   final ply (`animateAITurn`) — and that hop's `AIAnimatedHop.start` = the spot, so the flight
-  settles from there; or until `droppedHandWait` (2.5 s). `visibleRemoteHand` filters by turn;
+  settles from there; or until `droppedHandWait` (2.5 s). When the move arrives first, the
+  same disc glides from its last drag location to the landing slot. A late drop for that
+  source during the glide cannot lift a second checker. Taps still use the standard arc.
+  `visibleRemoteHand` filters by turn;
   `clearRemoteTurn` puts it away. The view hides one checker at the slot while it is in the air,
   like a local drag. `LiveHandTests`, `ServerMatchServiceTests` (two devices: pick, coalesced
   drag, empty; only the turn holder relayed), `BoardGeometryTests` (unit space, both

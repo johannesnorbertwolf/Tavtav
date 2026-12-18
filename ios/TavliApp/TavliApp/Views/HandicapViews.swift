@@ -173,20 +173,21 @@ struct WeightedDiceEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Slider(value: Binding(get: { Double(level) },
-                                      set: { level = Int($0.rounded()) }),
-                       in: 0...Double(WeightedDice.levels), step: 1)
-                    .tint(ChromeTheme.undoTint)
-                    .accessibilityLabel(Text("Weighted dice"))
-                    .accessibilityValue(Text(HandicapDiceStrength(level: level).label))
-                    .accessibilityIdentifier("weightedDiceStrength")
-                Text(HandicapDiceStrength(level: level).label)
-                    .font(ChromeType.callout.monospacedDigit())
-                    .foregroundStyle(ChromeTheme.ink)
-                    .lineLimit(1)
-                    .frame(minWidth: ChromeType.isCompact ? 96 : 120, alignment: .trailing)
-            }
+            // The changing strength label belongs below the control: otherwise it
+            // occupies the trailing part of the row and can shift the track width.
+            Slider(value: Binding(get: { Double(HandicapDiceStrength(level: level).rawValue) },
+                                  set: { level = HandicapDiceStrength(level: Int($0.rounded())).rawValue }),
+                   in: 0...Double(WeightedDice.levels), step: 1)
+                .frame(maxWidth: .infinity)
+                .tint(ChromeTheme.undoTint)
+                .accessibilityLabel(Text("Weighted dice"))
+                .accessibilityValue(Text(HandicapDiceStrength(level: level).label))
+                .accessibilityIdentifier("weightedDiceStrength")
+            Text(HandicapDiceStrength(level: level).label)
+                .font(ChromeType.callout.monospacedDigit())
+                .foregroundStyle(ChromeTheme.ink)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityHidden(true)
             Text(weightedDiceExplanation(level: level))
                 .font(ChromeType.caption)
                 .foregroundStyle(ChromeKit.inkSecondary)

@@ -1475,7 +1475,8 @@ only when a handicap is active / exists.
   `record.handicap` to the history notation.
 - **Weighted dice (#261, fixed gain only since #282).** `WeightedDiceEditor(level:)` (in
   `HandicapViews.swift`, used by the builder's "Weighted dice" card and by each side of the
-  handicap card): the strength slider with its label (Off → Very strong) and one caption line from
+  handicap card): the strength slider spans the row. Its label (Off → Very strong) sits below
+  so changing strength never changes the track width. The caption comes from
   `weightedDiceExplanation(level:)` (`HandicapSettings.swift`): "About +0.4% win chance per roll on
   average, steady through the game." (the level's g, first step when off; a win-chance-equivalent pp
   in 2-point variants too; since #271 the bend is mirrored, so every roll — the favoured side's and

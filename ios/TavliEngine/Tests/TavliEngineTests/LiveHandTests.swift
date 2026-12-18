@@ -134,6 +134,35 @@ final class LiveHandTests: XCTestCase {
         XCTAssertEqual(s.remoteTurnHalfMoves, [[from, to]])
     }
 
+    func testLiveHopUsesTheLastDragPositionWhenItArrivesBeforeTheDrop() async {
+        let s = session(AnimationTimings(aiDiceRollDuration: 0, aiMoveAnimationDuration: 0.2))
+        XCTAssertTrue(s.showRemoteTurn(plyIndex: 0, die1: 6, die2: 5, halfMoves: []))
+        await settle(s)
+        let probe = session()
+        probe.setDice(6, 5)
+        let from = probe.selectableSources.sorted().first!
+        let to = probe.moveBuilder.validDestinations(for: from).sorted().first {
+            probe.moveBuilder.routeOptions(from: from, to: $0).first?.count == 1
+        }!
+        let spot = HandPoint(x: 0.4, y: 0.6)
+        s.showRemoteHand(LocalHand(slot: slot(s, from), location: spot), plyIndex: 0)
+
+        var starts: [HandPoint?] = []
+        let watch = s.$aiHopInFlight.sink { if let hop = $0 { starts.append(hop.start) } }
+        XCTAssertTrue(s.showRemoteTurn(plyIndex: 0, die1: 6, die2: 5, halfMoves: [[from, to]]))
+        for _ in 0..<100 where s.aiHopInFlight == nil {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertNotNil(s.aiHopInFlight)
+        s.showRemoteHand(LocalHand(slot: slot(s, from), location: spot, dropped: true), plyIndex: 0)
+        XCTAssertNil(s.visibleRemoteHand, "a late drop must not lift another checker")
+        await settle(s)
+        watch.cancel()
+        XCTAssertEqual(starts, [spot])
+        XCTAssertNil(s.visibleRemoteHand)
+        XCTAssertEqual(s.remoteTurnHalfMoves, [[from, to]])
+    }
+
     func testADroppedCheckerWhoseMoveNeverComesIsPutBack() async {
         let s = session()
         s.droppedHandWait = 0.02
