@@ -160,6 +160,27 @@ struct BoardDiceView: View {
             && !session.humanDiceRolling && !session.aiDiceRolling
     }
 
+    private var spokenDice: String {
+        guard !tumbling, !session.aiDiceRolling, !session.humanDiceRolling,
+              session.phase != .awaitingRoll, aiMaskFaces == nil else { return "" }
+        let dice = session.game.dice
+        let roll = TurnSpeech.word("Dice") + " " + TurnSpeech.dice([dice.die1.value, dice.die2.value])
+        guard session.phase == .moving || session.phase == .picking else { return roll }
+        if session.moveBuilder.built.isEmpty && !dice.isPasch { return roll }
+        let remaining = TurnSpeech.remaining(session)
+        return remaining.isEmpty ? roll : roll + ". " + remaining
+    }
+
+    @ViewBuilder private var accessibleDice: some View {
+        if canRoll && !tumbling {
+            Button(action: roll) {
+                Text(verbatim: TurnSpeech.word(rollsForOpponent ? "Roll for opponent" : "Roll dice"))
+            }
+        } else if !spokenDice.isEmpty {
+            Text(verbatim: spokenDice)
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let geo = BoardGeometry(rect: CGRect(origin: .zero, size: proxy.size))
@@ -180,6 +201,13 @@ struct BoardDiceView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .allowsHitTesting(canRoll)
+        .accessibilityRepresentation { accessibleDice }
+        .onChange(of: spokenDice, initial: true) { _, value in
+            guard interactive, session.phase == .picking, session.heldAttempt == nil,
+                  UIAccessibility.isVoiceOverRunning else { return }
+            guard !value.isEmpty else { return }
+            TurnSpeech.announce(session.moveBuilder.built.isEmpty ? value : TurnSpeech.remaining(session))
+        }
         // `initial: true` catches a session whose AI opens the game — its
         // tumble starts before this view appears.
         .onChange(of: session.aiDiceRolling, initial: true) { _, rolling in

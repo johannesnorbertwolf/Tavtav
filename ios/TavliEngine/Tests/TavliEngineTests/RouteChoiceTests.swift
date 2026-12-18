@@ -225,6 +225,23 @@ final class RouteChoiceTests: XCTestCase {
     }
 
     /// Mixed gestures undo one gesture at a time: a single step, then a two-step chain.
+    func testRemainingDiceForSpeechFollowCompoundMoveAndUndo() {
+        let s = session(white: [3: 1, 13: 1, 24: 13], black: [1: 15], dice: (2, 2))
+        XCTAssertEqual(s.moveBuilder.remainingDiceOptions, [[2, 2, 2, 2]])
+        s.commitHalfMove(from: 3, to: 7)
+        XCTAssertEqual(s.moveBuilder.remainingDiceOptions, [[2, 2]])
+        s.undo()
+        XCTAssertEqual(s.moveBuilder.remainingDiceOptions, [[2, 2, 2, 2]])
+    }
+
+    func testRemainingDiceForSpeechAfterBarEntry() {
+        let s = session(white: [24: 14], black: [1: 15], whiteBar: 1, dice: (2, 3))
+        s.commitHalfMove(from: 0, to: 2)
+        XCTAssertEqual(s.moveBuilder.remainingDiceOptions, [[3]])
+        s.undo()
+        XCTAssertEqual(s.moveBuilder.remainingDiceOptions, [[2, 3]])
+    }
+
     func testUndoIsPerGesture() {
         let s = session(white: [3: 1, 13: 1, 24: 13], black: [1: 15], dice: (2, 2))
         let start = stacks(s)

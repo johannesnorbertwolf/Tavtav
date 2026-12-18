@@ -331,10 +331,15 @@ the published view contract (`selectableSources`, `validTargets`, `selectedPoint
   indicator / drill feedback line read "Choose where to land in between" (EN/DE/NL). While it is
   pending no drag starts; the next touch goes to `handleTap` → `session.chooseRoute(via:)` — a
   candidate plays that route as one gesture, anything else cancels with nothing played.
-- **Test hook** — the ZStack carries `accessibilityIdentifier("board")` plus an
-  `accessibilityValue` of comma-joined per-slot checker counts (`boardSignature`),
-  so `TavliAppUITests` can locate the board's frame (to map `BoardGeometry`
-  coordinates to taps) and assert board mutations without inspecting Canvas pixels.
+- **VoiceOver (#364).** The gesture layer exposes `BoardVoiceOverView`. Buttons follow
+  `BoardVoiceOverAction.choices` from source to destination to optional intermediate point.
+  An adjustable control inspects the full path, trays and applicable bars. The separate
+  dice element uses the existing roll action and `MoveBuilder.remainingDiceOptions`.
+  `TurnSpeech` reads completed opponent plies with the history notation, including pins,
+  hits and passes. Drill feedback and solutions use the same terminology. The five
+  translations are in the board view and `TurnSpeech.xcstrings`.
+- **Test hook** — only `-uiTestGame` groups the board with identifier `board` and
+  comma-separated counts for coordinate-based UI assertions.
 - **`HighlightStyle`** (`enum { frame, fill }`) — the design's "two readings".
   Default `.frame` (gold outline, preserves the wood/ivory look); `.fill` is the
   higher-visibility solid-gold variant, kept behind this constant

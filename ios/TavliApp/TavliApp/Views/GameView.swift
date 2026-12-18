@@ -523,7 +523,10 @@ struct GameView: View {
             // turn — human, AI, or forced pass — so this fires once per ply. The
             // handler overwrites the single autosave slot (or clears it once the
             // game is over), so only the last in-progress game is ever kept.
-            .onChange(of: session.history.count) { _, _ in onAutosave() }
+            .onChange(of: session.history.count) { oldCount, _ in
+                onAutosave()
+                TurnSpeech.committed(session, after: oldCount, naming: naming)
+            }
             // …and as soon as a roll exists (#171): the human's (tap or auto-roll)
             // and the AI's, so a crash mid-turn resumes the same dice.
             .onChange(of: session.rollRevision) { _, _ in onAutosave() }
@@ -1396,6 +1399,7 @@ struct UndoDoneButtons: View {
             }
             Button {
                 session.undo()
+                TurnSpeech.announce(TurnSpeech.word("Move undone"))
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.backward")
@@ -1403,6 +1407,7 @@ struct UndoDoneButtons: View {
                 }
             }
             .buttonStyle(ChromeButton(role: .secondary))
+            .accessibilityLabel(Text("Undo"))
             .disabled(!session.canUndo)
             .opacity(session.canUndo ? 1 : 0.4)
             if session.canConfirm {
@@ -1415,6 +1420,7 @@ struct UndoDoneButtons: View {
                     }
                 }
                 .buttonStyle(ChromeButton(role: .primary))
+                .accessibilityLabel(Text("Done"))
             }
         }
         .animation(.easeOut(duration: 0.2), value: bearOffButton && !session.bearOffSources.isEmpty)

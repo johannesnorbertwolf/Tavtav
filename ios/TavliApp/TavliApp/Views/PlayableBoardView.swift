@@ -103,6 +103,16 @@ struct PlayableBoardView: View {
     // mapping goes through the session's variant hooks.
 
     private var variant: any GameVariant { session.game.variant }
+    private var voiceOverPlayer: TavliEngine.Color {
+        if let pointNumbers { return pointNumbers.mover }
+        // In pass-and-play the board stays still when the player changes. Online,
+        // the local player is the mover while interactive and the viewer otherwise.
+        if interactive && session.aiColor == nil && !session.isShowingRemoteTurn {
+            return session.currentPlayer
+        }
+        return flipped ? .black : .white
+    }
+
     private var boardSize: Int { session.game.board.boardSize }
     /// Fevga (#270): each side's tray sits beside its own (diagonally opposite) home.
     private var splitTrays: Bool { BoardLayout.splitTrays(variant: variant) }
@@ -209,9 +219,15 @@ struct PlayableBoardView: View {
                 .contentShape(Rectangle())
                 .gesture(boardGesture(geo: geo))
                 .allowsHitTesting(interactive)
+                .accessibilityRepresentation {
+                    BoardVoiceOverView(session: session, interactive: interactive,
+                                       player: voiceOverPlayer,
+                                       stacks: boardStacks)
+                }
 
                 BoardDiceView(session: session, interactive: interactive,
                               rollsForOpponent: !interactive && rollsForOpponent)
+                    .disabled(!interactive && !rollsForOpponent)
 
                 // Floating checker follows the finger above all board layers.
                 if let drag = liveDrag, let topColor = boardStacks[drag.sourcePoint].last {
@@ -248,9 +264,7 @@ struct PlayableBoardView: View {
                                   duration: f.duration)
                 }
             }
-            .accessibilityElement()
-            .accessibilityIdentifier("board")
-            .accessibilityValue(boardSignature)
+            .modifier(BoardVoiceOverTestSignature(session: session))
             // Real-time online play (#280): tell the session what is in the local hand —
             // the dragged checker and the finger, or the checker picked by a tap. The
             // drop itself is reported from the gesture's end (`boardGesture`).
@@ -283,11 +297,6 @@ struct PlayableBoardView: View {
             }
         }
         .onChange(of: liveDrag != nil) { _, lifted in onLiftChange?(lifted) }
-        // Online (#134): lock the board on the opponent's turn — blocks tap-to-roll
-        // and tap/drag while letting the incoming move animate.
-        // The dice stay live for the opponent's opening roll (`rollsForOpponent`); the board
-        // layer above is locked by its own hit-testing.
-        .disabled(!interactive && !rollsForOpponent)
         // #185: the physical board never mirrors under a right-to-left language — point
         // numbering, drag gestures and hit-testing all assume LTR geometry.
         .boardLayoutDirection()
@@ -304,12 +313,6 @@ struct PlayableBoardView: View {
             return (air.at, color, .linear(duration: 0.1))
         }
         return nil
-    }
-
-    /// Compact per-point checker counts, exposed for UI tests to assert board
-    /// mutations without pixel inspection (the board is Canvas-drawn).
-    private var boardSignature: String {
-        (0...25).map { String(session.game.board.points[$0].count) }.joined(separator: ",")
     }
 
     // ── Gesture ─────────────────────────────────────────────────────────────

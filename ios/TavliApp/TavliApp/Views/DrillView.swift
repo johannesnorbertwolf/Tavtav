@@ -664,6 +664,17 @@ private struct DrillCard: View {
 
     var body: some View {
         bodyContent
+            .onChange(of: feedback) { _, result in
+                switch result {
+                case .wrong(let message), .close(let message): TurnSpeech.announce(message)
+                default: break // Correct answers already announce the celebration.
+                }
+            }
+            .onChange(of: showingSolution) { _, shown in
+                if shown {
+                    TurnSpeech.announce(String(localized: "Best move") + ". " + TurnSpeech.move(notation(eval.bestMove)))
+                }
+            }
         #if DEBUG
             // #351 App Store scene: once the (live computed) explanation is on screen, open
             // one glossary term's popover after the card has settled.
@@ -1110,6 +1121,8 @@ private struct DrillCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 label.font(.caption).foregroundStyle(ChromeKit.inkDim(0.55))
                 MoveNotationLine(notation: move, font: .callout.bold(), color: ChromeTheme.ink)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: TurnSpeech.move(move)))
                 Text("\(percent(pct))").font(.caption.monospacedDigit()).foregroundStyle(ChromeKit.inkDim(0.5))
             }
         }

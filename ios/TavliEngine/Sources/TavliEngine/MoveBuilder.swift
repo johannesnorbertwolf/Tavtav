@@ -91,6 +91,11 @@ public final class MoveBuilder {
     /// than one die value.
     private var diceStates: [Set<[Int]>]
 
+    /// Remaining dice for speech, including alternate legal interpretations of a bear-off.
+    public var remainingDiceOptions: [[Int]] {
+        diceStates[built.count].sorted { $0.lexicographicallyPrecedes($1) }
+    }
+
     public init(legalMoves: [Move], board: GameBoard, die1: Int = 0, die2: Int = 0) {
         let expanded = MoveBuilder.unmerge(legalMoves, board: board, die1: die1, die2: die2)
         self.allMoves = expanded
