@@ -7,6 +7,7 @@ on:
       - "shared/**"
       - "android/**"
       - "server/fixtures/auth-session.json"
+      - "server/fixtures/match-snapshot*.json"
       - "ios/TavliApp/TavliApp/Localizable.xcstrings"
       - "ios/TavliEngine/**"
       - "ios/scripts/generate_test_fixtures.py"

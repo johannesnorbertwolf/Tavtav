@@ -56,4 +56,10 @@ val rulesCases = tasks.register<Exec>("rulesCases") {
     outputs.file(output)
 }
 
-tasks.processTestResources { from(rulesCases) }
+tasks.processTestResources {
+    from(rulesCases)
+    from(repository.resolve("server/fixtures")) {
+        include("match-snapshot*.json")
+        into("server")
+    }
+}

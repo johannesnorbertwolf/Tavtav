@@ -43,6 +43,24 @@ Use a test account on staging. Production accounts and ratings are separate.
   versions independently. Both platforms honor the starter rule stored
   with the match. A 426 response asks the player to update the app.
 
+## Online match records
+
+The engine package `tavtav.online` reads the same records as Swift. The
+online screen and network synchronization are separate work under #374.
+
+- `MatchSnapshot` reads the server response, including the seats, deadline,
+  last roll, handicap, requests, takeback count, results and rating changes.
+  It decodes the base64 data as UTF-8. A new match can have no data yet.
+- `MatchPayload` reads that inner game log. It accepts legacy flat plies
+  as one game and writes ordered games. It keeps two-point wins, draws,
+  resignations, signed dice weighting, automatic play and live previews.
+  A match uses its recorded starter rule. Reject a newer schema before
+  attempting to play. Unknown additive fields are ignored. `WireJson`
+  keeps the required JSON types and names independent of obfuscation.
+- `replayPortes` runs each confirmed step through the same legal turn paths
+  as offline play. A resignation awards the opponent a point without
+  inventing a final checker move. A live preview stays out of history.
+
 ## Screen and actions
 
 `MainActivity.kt` lays out player rows around the board in portrait and a
@@ -152,5 +170,8 @@ in-progress games that reach the same position by different legal paths.
 On the 2–3 roll, playing 5→8 first puts two checkers on point 8. Playing
 8→10 first leaves it empty. Both engines undo and replay each of the two
 gestures and compare all 13 snapshots from setup through the final landing.
-Both returned match records must preserve the order played. Kotlin's wire
-types live only in tests. No account, server connection or simulator is needed.
+The returned match records must preserve the order played. Swift also
+hands Kotlin a best-of-three after White resigns and starts again. Kotlin
+completes a weighted 4–3 roll and Swift verifies the updated record, score
+and next starter. The tests use the app's record types on both sides.
+They require no account, server connection or simulator.
