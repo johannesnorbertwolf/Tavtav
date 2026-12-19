@@ -52,5 +52,10 @@ must agree within 0.000002 and selected moves must match exactly. A seeded
 game also plays the model's choices through the interactive turn engine.
 
 The exchange script generates a complete game on each side, checks every ply
-on the other side and compares both returned payloads. Kotlin's wire types live
-only in tests. No account, server connection or simulator is needed.
+on the other side and compares both returned payloads. It also exchanges two
+in-progress games that reach the same position by different legal paths.
+On the 2–3 roll, playing 5→8 first puts two checkers on point 8. Playing
+8→10 first leaves it empty. Both engines undo and replay each of the two
+gestures and compare all 13 snapshots from setup through the final landing.
+Both returned match records must preserve the order played. Kotlin's wire
+types live only in tests. No account, server connection or simulator is needed.

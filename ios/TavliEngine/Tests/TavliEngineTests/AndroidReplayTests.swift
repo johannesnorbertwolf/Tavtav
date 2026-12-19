@@ -17,12 +17,33 @@ final class AndroidReplayTests: XCTestCase {
     private let portes = GameVariants.portes
     private let turnLimit = 1024
 
+    private enum MoveOrder: String, CaseIterable {
+        case forward, reverse
+
+        var finalHalfMoves: [[Int]] {
+            switch self {
+            case .forward: [[5, 8], [8, 10]]
+            case .reverse: [[8, 10], [5, 8]]
+            }
+        }
+    }
+
     @MainActor
     func testLocalPortesRoundTrip() throws {
         let (payload, positions) = try makeGame()
         let decoded = try OnlineMatchPayload.decoded(from: payload.encoded())
         XCTAssertEqual(decoded, payload)
         try checkReplay(decoded, positions: positions)
+    }
+
+    func testPortesMoveOrders() throws {
+        let (forward, forwardPositions) = try makeMoveOrderGame(.forward)
+        let (reverse, reversePositions) = try makeMoveOrderGame(.reverse)
+        XCTAssertEqual(forwardPositions.last, reversePositions.last)
+        XCTAssertEqual(try XCTUnwrap(forwardPositions.dropLast().last).slots[8], 2)
+        XCTAssertEqual(try XCTUnwrap(reversePositions.dropLast().last).slots[8], 0)
+        XCTAssertEqual(try OnlineMatchPayload.decoded(from: forward.encoded()), forward)
+        XCTAssertEqual(try OnlineMatchPayload.decoded(from: reverse.encoded()), reverse)
     }
 
     func testV1Defaults() throws {
@@ -63,6 +84,13 @@ final class AndroidReplayTests: XCTestCase {
             try payload.encoded().write(to: directory.appendingPathComponent("swift.json"))
             try JSONEncoder().encode(positions).write(
                 to: directory.appendingPathComponent("swift-positions.json"))
+            for order in MoveOrder.allCases {
+                let (payload, positions) = try makeMoveOrderGame(order)
+                try payload.encoded().write(
+                    to: directory.appendingPathComponent("swift-\(order.rawValue).json"))
+                try JSONEncoder().encode(positions).write(
+                    to: directory.appendingPathComponent("swift-\(order.rawValue)-positions.json"))
+            }
         case "exchange":
             let original = try Data(contentsOf: directory.appendingPathComponent("kotlin.json"))
             let payload = try OnlineMatchPayload.decoded(from: original)
@@ -78,6 +106,9 @@ final class AndroidReplayTests: XCTestCase {
             XCTAssertEqual(try jsonObject(echo), try jsonObject(sent))
             XCTAssertEqual(try OnlineMatchPayload.decoded(from: echo),
                            try OnlineMatchPayload.decoded(from: sent))
+            for order in MoveOrder.allCases {
+                try exchangeMoveOrder(order, in: directory)
+            }
         default:
             XCTFail("Unknown Swift exchange stage: \(stage)")
         }
@@ -85,6 +116,88 @@ final class AndroidReplayTests: XCTestCase {
 
     private func jsonObject(_ data: Data) throws -> NSDictionary {
         try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+    }
+
+    private func makeMoveOrderGame(_ order: MoveOrder) throws -> (OnlineMatchPayload, [PositionSnapshot]) {
+        let turns = [
+            PlyRecord(die1: 4, die2: 3, halfMoves: [[1, 5], [1, 4]]),
+            PlyRecord(die1: 1, die2: 1, halfMoves: [[8, 7], [8, 7], [8, 7], [7, 6]]),
+            PlyRecord(die1: 4, die2: 2, halfMoves: [[4, 8], [12, 14]]),
+            PlyRecord(die1: 3, die2: 4, halfMoves: [[6, 3], [6, 2]]),
+            PlyRecord(die1: 2, die2: 3, halfMoves: order.finalHalfMoves),
+        ]
+        let board = GameBoard(config: GameConfig(variant: portes))
+        portes.setUpInitialPosition(on: board)
+        let dice = Dice()
+        var mover = Color.white
+        var plies: [PlyRecord] = []
+        var positions = [PositionSnapshot(board)]
+
+        for (index, turn) in turns.enumerated() {
+            dice.set(turn.die1, turn.die2)
+            let moves = portes.legalMovePaths(on: board, color: mover, dice: dice)
+            let builder = MoveBuilder(legalMoves: moves, board: board, die1: turn.die1, die2: turn.die2)
+            for pair in turn.halfMoves {
+                let before = PositionSnapshot(board)
+                let builtBefore = builder.built
+                let path = builder.path(from: pair[0], to: pair[1])
+                let hop = try XCTUnwrap(path.count == 1 ? path.first : nil,
+                                        "Expected one legal hop for \(pair) at ply \(index)")
+                builder.commit(halfMoves: path)
+                portes.applyHalfMove(hop, on: board)
+
+                if index == turns.count - 1 {
+                    let after = PositionSnapshot(board)
+                    XCTAssertEqual(builder.lastGesture, [hop])
+                    portes.undoHalfMove(hop, on: board)
+                    builder.undoGesture()
+                    XCTAssertEqual(PositionSnapshot(board), before)
+                    XCTAssertEqual(builder.built, builtBefore)
+
+                    let replay = builder.path(from: pair[0], to: pair[1])
+                    XCTAssertEqual(replay, path)
+                    let replayHop = try XCTUnwrap(replay.count == 1 ? replay.first : nil)
+                    builder.commit(halfMoves: replay)
+                    portes.applyHalfMove(replayHop, on: board)
+                    XCTAssertEqual(PositionSnapshot(board), after)
+                }
+                positions.append(PositionSnapshot(board))
+            }
+            XCTAssertTrue(builder.canFinishNow, "Incomplete turn at ply \(index)")
+            XCTAssertFalse(portes.hasWon(mover, on: board))
+            let played = PlyRecord(die1: turn.die1, die2: turn.die2,
+                                   halfMoves: builder.built.map { [$0.from.position, $0.to.position] })
+            XCTAssertEqual(played, turn)
+            plies.append(played)
+            mover = mover.opponent
+        }
+        XCTAssertEqual(positions.count, 13)
+        let payload = OnlineMatchPayload(startingPlayer: .white,
+                                         colorByPlayerID: ["swift-white": .white, "swift-black": .black],
+                                         games: [GameLog(plies: plies)], variant: portes.id)
+        return (payload, positions)
+    }
+
+    private func exchangeMoveOrder(_ order: MoveOrder, in directory: URL) throws {
+        let label = order.rawValue
+        let (swiftPayload, swiftPositions) = try makeMoveOrderGame(order)
+        let original = try Data(contentsOf: directory.appendingPathComponent("kotlin-\(label).json"))
+        let payload = try OnlineMatchPayload.decoded(from: original)
+        let positions = try JSONDecoder().decode([PositionSnapshot].self, from: Data(
+            contentsOf: directory.appendingPathComponent("kotlin-\(label)-positions.json")))
+
+        var expected = swiftPayload
+        expected.colorByPlayerID = ["kotlin-white": "W", "kotlin-black": "B"]
+        XCTAssertEqual(payload, expected, "Kotlin \(label) payload")
+        XCTAssertEqual(positions, swiftPositions, "Kotlin \(label) half-move positions")
+        let returned = try payload.encoded()
+        XCTAssertEqual(try jsonObject(returned), try jsonObject(original))
+        try returned.write(to: directory.appendingPathComponent("kotlin-\(label)-from-swift.json"))
+
+        let sent = try Data(contentsOf: directory.appendingPathComponent("swift-\(label).json"))
+        let echo = try Data(contentsOf: directory.appendingPathComponent("swift-\(label)-from-kotlin.json"))
+        XCTAssertEqual(try jsonObject(echo), try jsonObject(sent))
+        XCTAssertEqual(try OnlineMatchPayload.decoded(from: echo), swiftPayload)
     }
 
     private func makeGame() throws -> (OnlineMatchPayload, [PositionSnapshot]) {

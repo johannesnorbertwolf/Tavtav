@@ -106,12 +106,89 @@ class WireReplayTest {
     }
 
     @Test
+    fun midpointOrdersHaveDifferentIntermediateBoardsAndTheSameResult() {
+        val (_, forward) = midpointGame("forward")
+        val (_, reverse) = midpointGame("reverse")
+        assertEquals(13, forward.size)
+        assertEquals(forward.dropLast(2), reverse.dropLast(2))
+        assertEquals(2, forward[11].slots[8])
+        assertEquals(0, reverse[11].slots[8])
+        assertEquals(forward.last(), reverse.last())
+    }
+
+    // Reach the occupied midpoint through real plies so either client can replay
+    // the record from its usual initial board, without a test-only save format.
+    private fun midpointGame(order: String): Pair<Payload, List<Snapshot>> {
+        val forward = listOf(Step(5, 8), Step(8, 10))
+        val last = when (order) {
+            "forward" -> forward
+            "reverse" -> forward.reversed()
+            else -> error("Unknown move order $order")
+        }
+        val plies = mutableListOf<Ply>()
+        var position = Position.initial()
+        var mover = Side.WHITE
+        val snapshots = mutableListOf(snapshot(position))
+        fun play(a: Int, b: Int, steps: List<Step>, verifyUndo: Boolean = false) {
+            val turn = PortesTurn(position, mover, a, b)
+            for (step in steps) {
+                val before = turn.snapshot()
+                turn.play(step)
+                if (verifyUndo) {
+                    val after = turn.snapshot()
+                    assertTrue(turn.undo())
+                    assertEquals(before, turn.snapshot())
+                    turn.play(step)
+                    assertEquals(after, turn.snapshot())
+                }
+                snapshots.add(snapshot(turn.position))
+            }
+            assertTrue(turn.complete)
+            plies.add(Ply(a, b, turn.played.map { listOf(it.from, it.to) }))
+            position = turn.position
+            mover = mover.opponent
+        }
+        play(4, 3, listOf(Step(1, 5), Step(1, 4)))
+        play(1, 1, listOf(Step(8, 7), Step(8, 7), Step(8, 7), Step(7, 6)))
+        play(4, 2, listOf(Step(4, 8), Step(12, 14)))
+        play(3, 4, listOf(Step(6, 3), Step(6, 2)))
+        play(2, 3, last, verifyUndo = true)
+        return Payload(
+            schemaVersion = 2,
+            targetWins = 1,
+            startingPlayer = "W",
+            colorByPlayerID = mapOf("kotlin-white" to "W", "kotlin-black" to "B"),
+            games = listOf(GameLog(plies)),
+            variant = "portes",
+        ) to snapshots
+    }
+
+    private fun exchangeMidpoint(directory: File, order: String) {
+        val (expected, snapshots) = midpointGame(order)
+        directory.resolve("kotlin-$order.json").writeText(gson.toJson(expected))
+        directory.resolve("kotlin-$order-positions.json").writeText(gson.toJson(snapshots))
+
+        val original = directory.resolve("swift-$order.json").readText()
+        val swift = decode(original)
+        val swiftPlayers = mapOf("swift-white" to "W", "swift-black" to "B")
+        assertEquals(expected.copy(colorByPlayerID = swiftPlayers), swift)
+        val positions = gson.fromJson(
+            directory.resolve("swift-$order-positions.json").readText(), Array<Snapshot>::class.java,
+        )
+        assertEquals(snapshots, positions.toList(), order)
+        val returned = gson.toJson(swift)
+        assertSameJson(original, returned)
+        directory.resolve("swift-$order-from-kotlin.json").writeText(returned)
+    }
+
+    @Test
     fun exchangeFixtures() {
         val path = System.getenv("PORTES_EXCHANGE_DIR")?.takeIf { it.isNotEmpty() } ?: return
         val stage = System.getenv("PORTES_EXCHANGE_STAGE")?.takeIf { it.isNotEmpty() } ?: return
         val directory = File(path)
         when (stage) {
             "exchange" -> {
+                for (order in listOf("forward", "reverse")) exchangeMidpoint(directory, order)
                 val (payload, positions) = makeGame()
                 directory.resolve("kotlin.json").writeText(gson.toJson(payload))
                 directory.resolve("kotlin-positions.json").writeText(gson.toJson(positions))
@@ -128,6 +205,12 @@ class WireReplayTest {
                 directory.resolve("swift-from-kotlin.json").writeText(returned)
             }
             "verify" -> {
+                for (order in listOf("forward", "reverse")) {
+                    assertSameJson(
+                        directory.resolve("kotlin-$order.json").readText(),
+                        directory.resolve("kotlin-$order-from-swift.json").readText(),
+                    )
+                }
                 val original = directory.resolve("kotlin.json").readText()
                 val returned = directory.resolve("kotlin-from-swift.json").readText()
                 assertSameJson(original, returned)
