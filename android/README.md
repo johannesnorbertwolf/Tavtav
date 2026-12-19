@@ -38,8 +38,10 @@ Use a test account on staging. Production accounts and ratings are separate.
 - `./gradlew :app:testDebugUnitTest` uses the real shared server session
   fixture. Device tests exercise a simulated Apple return, name setup,
   sign-out and key loss. Verify both real providers on staging before
-  enabling the release build. The current Android preview version 0.1
-  still needs a compatible minimum version policy on the server.
+  enabling the release build. Send `X-Tavtav-Client: android/0.1 (1)` for the
+  preview build. Staging treats 0.1 as 0.1.0 and checks Android and iOS
+  versions independently. Both platforms honor the starter rule stored
+  with the match. A 426 response asks the player to update the app.
 
 ## Screen and actions
 
