@@ -106,20 +106,26 @@ class PortesGame private constructor(
         /** Validate the recorded path itself, including passes and both legal
          * orders through a midpoint. Never substitute a search-equivalent play. */
         internal fun replay(record: PortesRecord): Position {
-            var position = Position.initial()
-            var mover = record.starter
-            for ((roll, steps) in record.plies) {
-                require(position.winner == null) { "Turn after game over" }
-                val turn = PortesTurn(position, mover, roll.die1, roll.die2)
-                for (step in steps) turn.play(step)
-                require(turn.complete) { "Incomplete recorded turn" }
-                position = turn.position
-                mover = mover.opponent
-            }
+            val position = replayTurns(record.starter, record.plies)
             require(record.winner == position.winner && record.points == position.points) {
                 "Result does not match the recorded game"
             }
             return position
         }
     }
+}
+
+/** Replay the exact committed paths for offline and online games alike. */
+internal fun replayTurns(starter: Side, plies: List<CompletedTurn>): Position {
+    var position = Position.initial()
+    var mover = starter
+    for ((roll, steps) in plies) {
+        require(position.winner == null) { "Turn after game over" }
+        val turn = PortesTurn(position, mover, roll.die1, roll.die2)
+        for (step in steps) turn.play(step)
+        require(turn.complete) { "Incomplete recorded turn" }
+        position = turn.position
+        mover = mover.opponent
+    }
+    return position
 }

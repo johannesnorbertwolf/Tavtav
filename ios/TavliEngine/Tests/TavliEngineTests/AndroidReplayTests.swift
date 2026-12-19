@@ -82,6 +82,17 @@ final class AndroidReplayTests: XCTestCase {
         case "write":
             let (payload, positions) = try makeGame()
             try payload.encoded().write(to: directory.appendingPathComponent("swift.json"))
+            // White resigns on their own turn and starts again. Hand off a partial
+            // roll in game two and have Android play the second checker.
+            var first = GameLog(plies: Array(try makeMoveOrderGame(.forward).0.games[0].plies.prefix(2)), winner: .black)
+            first.resigned = true
+            let series = OnlineMatchPayload(
+                targetWins: 2, startingPlayer: .white, colorByPlayerID: ["alex": .white, "sam": .black],
+                games: [first, GameLog()], variant: "portes",
+                liveTurn: LiveTurn(gameIndex: 1, plyIndex: 0, player: .white, die1: 4, die2: 3,
+                                   halfMoves: [[1, 5]], seq: 9),
+                diceHandicap: OnlineDiceHandicap(whiteLevel: -2, rev: 1, by: .black), loserStarts: true)
+            try series.encoded().write(to: directory.appendingPathComponent("swift-series.json"))
             try JSONEncoder().encode(positions).write(
                 to: directory.appendingPathComponent("swift-positions.json"))
             for order in MoveOrder.allCases {
@@ -92,6 +103,16 @@ final class AndroidReplayTests: XCTestCase {
                     to: directory.appendingPathComponent("swift-\(order.rawValue)-positions.json"))
             }
         case "exchange":
+            let updated = try OnlineMatchPayload.decoded(from: Data(
+                contentsOf: directory.appendingPathComponent("kotlin-series.json")))
+            var expected = try OnlineMatchPayload.decoded(from: Data(
+                contentsOf: directory.appendingPathComponent("swift-series.json")))
+            expected.liveTurn = nil
+            expected.games[1].plies = [PlyRecord(die1: 4, die2: 3, halfMoves: [[1, 5], [1, 4]], weighted: -2)]
+            XCTAssertEqual(updated, expected)
+            XCTAssertEqual(updated.matchState.score(for: .black), 1)
+            XCTAssertEqual(updated.startingPlayer(forGameIndex: 1), .white)
+
             let original = try Data(contentsOf: directory.appendingPathComponent("kotlin.json"))
             let payload = try OnlineMatchPayload.decoded(from: original)
             let positions = try JSONDecoder().decode([PositionSnapshot].self, from: Data(

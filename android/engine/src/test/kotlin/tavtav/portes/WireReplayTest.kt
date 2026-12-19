@@ -2,6 +2,10 @@ package tavtav.portes
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import tavtav.online.GameLog
+import tavtav.online.MatchPayload as Payload
+import tavtav.online.Ply
+import tavtav.online.replayPortes
 import java.io.File
 import kotlin.random.Random
 import kotlin.test.Test
@@ -15,68 +19,14 @@ import kotlin.test.fail
 class WireReplayTest {
     private val gson = Gson()
 
-    // Test-only DTOs for the OnlineMatchPayload fixture. Gson omits nullable keys.
-    private data class Payload(
-        val schemaVersion: Int?,
-        val targetWins: Int?,
-        val startingPlayer: String,
-        val colorByPlayerID: Map<String, String>,
-        val games: List<GameLog>?,
-        val variant: String?,
-        val plies: List<Ply>? = null,
-        val liveTurn: LiveTurn? = null,
-        val diceHandicap: DiceHandicap? = null,
-        val loserStarts: Boolean? = null,
-    )
-
-    private data class GameLog(
-        val plies: List<Ply>,
-        val winnerRaw: String? = null,
-        val drawn: Boolean? = null,
-        val points: Int? = null,
-        val resigned: Boolean? = null,
-    )
-
-    private data class Ply(
-        val die1: Int,
-        val die2: Int,
-        val halfMoves: List<List<Int>>,
-        val weighted: Int? = null,
-        val autoplayed: Boolean? = null,
-    )
-
-    private data class LiveTurn(
-        val gameIndex: Int,
-        val plyIndex: Int,
-        val player: String,
-        val die1: Int,
-        val die2: Int,
-        val halfMoves: List<List<Int>>,
-        val seq: Int,
-    )
-
-    private data class DiceHandicap(val whiteLevel: Int, val rev: Int, val by: String?)
     private data class Snapshot(val slots: List<Int>, val whiteOff: Int, val blackOff: Int)
 
-    private fun decode(json: String): Payload {
-        val wire = gson.fromJson(json, Payload::class.java)
-        val version = wire.schemaVersion ?: 1
-        require(version <= 2) { "Unsupported schema version $version" }
-        return wire.copy(
-            schemaVersion = version,
-            targetWins = if (wire.games == null) 1 else (wire.targetWins ?: 1).coerceAtLeast(1),
-            variant = wire.variant ?: "plakoto",
-            games = wire.games?.ifEmpty { listOf(GameLog(emptyList())) }
-                ?: listOf(GameLog(wire.plies.orEmpty())),
-            plies = null,
-            loserStarts = wire.loserStarts?.takeIf { it },
-        )
-    }
+    private fun decode(json: String) = Payload.decode(json)
 
     @Test
     fun localPortesRoundTrip() {
         val (payload, positions) = makeGame()
-        val decoded = decode(gson.toJson(payload))
+        val decoded = decode(payload.encode())
         assertEquals(payload, decoded)
         checkReplay(decoded, positions)
     }
@@ -94,13 +44,13 @@ class WireReplayTest {
         assertEquals("plakoto", payload.variant)
         assertEquals("W", payload.startingPlayer)
         assertEquals("B", payload.colorByPlayerID["guest"])
-        assertFalse(payload.loserStarts ?: false)
+        assertFalse(payload.loserStarts)
         assertNull(payload.liveTurn)
         assertNull(payload.diceHandicap)
         val opening = Ply(3, 5, listOf(listOf(1, 4), listOf(1, 6)))
         assertEquals(listOf(GameLog(listOf(opening))), payload.games)
 
-        val encoded = gson.toJson(payload)
+        val encoded = payload.encode()
         assertFalse(JsonParser.parseString(encoded).asJsonObject.has("plies"))
         assertEquals(payload, decode(encoded))
     }
@@ -165,7 +115,7 @@ class WireReplayTest {
 
     private fun exchangeMidpoint(directory: File, order: String) {
         val (expected, snapshots) = midpointGame(order)
-        directory.resolve("kotlin-$order.json").writeText(gson.toJson(expected))
+        directory.resolve("kotlin-$order.json").writeText(expected.encode())
         directory.resolve("kotlin-$order-positions.json").writeText(gson.toJson(snapshots))
 
         val original = directory.resolve("swift-$order.json").readText()
@@ -176,7 +126,8 @@ class WireReplayTest {
             directory.resolve("swift-$order-positions.json").readText(), Array<Snapshot>::class.java,
         )
         assertEquals(snapshots, positions.toList(), order)
-        val returned = gson.toJson(swift)
+        assertEquals(snapshots.last(), snapshot(swift.replayPortes()))
+        val returned = swift.encode()
         assertSameJson(original, returned)
         directory.resolve("swift-$order-from-kotlin.json").writeText(returned)
     }
@@ -189,8 +140,9 @@ class WireReplayTest {
         when (stage) {
             "exchange" -> {
                 for (order in listOf("forward", "reverse")) exchangeMidpoint(directory, order)
+                finishSeriesTurn(directory)
                 val (payload, positions) = makeGame()
-                directory.resolve("kotlin.json").writeText(gson.toJson(payload))
+                directory.resolve("kotlin.json").writeText(payload.encode())
                 directory.resolve("kotlin-positions.json").writeText(gson.toJson(positions))
 
                 val original = directory.resolve("swift.json").readText()
@@ -200,7 +152,7 @@ class WireReplayTest {
                     Array<Snapshot>::class.java,
                 ).toList()
                 checkReplay(swift, swiftPositions)
-                val returned = gson.toJson(swift)
+                val returned = swift.encode()
                 assertSameJson(original, returned)
                 directory.resolve("swift-from-kotlin.json").writeText(returned)
             }
@@ -218,6 +170,29 @@ class WireReplayTest {
             }
             else -> fail("Unknown Kotlin exchange stage: $stage")
         }
+    }
+
+    private fun finishSeriesTurn(directory: File) {
+        val series = decode(directory.resolve("swift-series.json").readText())
+        val live = assertNotNull(series.liveTurn)
+        assertEquals(1, series.score("B"))
+        assertNull(series.replayPortes(0).winner)
+        assertEquals(Position.initial(), series.replayPortes(1))
+        assertEquals(true, series.games.first().resigned)
+        assertEquals("W", series.starter(1))
+        assertEquals(1, live.gameIndex)
+        assertEquals(0, live.plyIndex)
+        assertEquals("W", live.player)
+        assertEquals(9, live.seq)
+        val turn = PortesTurn(Position.initial(), Side.WHITE, live.die1, live.die2)
+        for ((from, to) in live.halfMoves) turn.play(Step(from, to))
+        turn.play(Step(1, 4))
+        assertTrue(turn.complete)
+        val ply = Ply(live.die1, live.die2, turn.played.map { listOf(it.from, it.to) },
+            weighted = series.diceHandicap?.whiteLevel)
+        val updated = series.copy(games = listOf(series.games.first(), GameLog(listOf(ply))), liveTurn = null)
+        assertEquals(turn.position, updated.replayPortes())
+        directory.resolve("kotlin-series.json").writeText(updated.encode())
     }
 
     private fun assertSameJson(original: String, returned: String) {
@@ -275,7 +250,7 @@ class WireReplayTest {
         assertEquals("portes", payload.variant)
         assertEquals(1, payload.targetWins)
         assertEquals(setOf("W", "B"), payload.colorByPlayerID.values.toSet())
-        val log = assertNotNull(payload.games).single()
+        val log = payload.games.single()
         assertTrue(log.plies.isNotEmpty())
         assertEquals(log.plies.size + 1, positions.size)
 
@@ -286,6 +261,7 @@ class WireReplayTest {
             else -> fail("Invalid starting player: ${payload.startingPlayer}")
         }
         assertEquals(positions.first(), snapshot(position))
+        assertEquals(positions.last(), snapshot(payload.replayPortes()))
         log.plies.forEachIndexed { index, ply ->
             assertTrue(ply.die1 in 1..6 && ply.die2 in 1..6, "Invalid dice at ply $index")
             val turn = PortesTurn(position, mover, ply.die1, ply.die2)
