@@ -249,9 +249,9 @@ Revisit if replaying an unfinished turn proves burdensome for players.
 
 ---
 
-## ADR-0006 · Keep the same player identity on Android and iOS
+## ADR-0006 · Share player identities and let each platform update independently
 
-**Identity accepted · 19 December 2026 · Online play [#374](https://github.com/johannesnorbertwolf/Tavtav/issues/374)**
+**Identity and version policy accepted · 19 December 2026 · Online play [#374](https://github.com/johannesnorbertwolf/Tavtav/issues/374)**
 
 ### Context and decision
 
@@ -269,14 +269,38 @@ provider before release. Never infer that two accounts belong together from
 their names or addresses. Linking existing accounts would be a separate
 product decision.
 
+### Version policy
+
+Use independent minimum app versions on iOS and Android. A release on one
+store should never require a compatible player on the other platform to
+upgrade. Keep the existing API version separate from both app versions.
+When a build is too old for online play, return 426 with that platform's
+minimum. Offline play remains available. Raise a production minimum only
+when a replacement is available to the affected players.
+
+The Android preview uses 0.1, equivalent to 0.1.0, on staging. iOS still
+requires 1.0.3. Production retains its previous threshold of 1.0.3 for both
+until we choose the first Android release version. Verify both sides of
+each threshold and an actual mixed match before rollout.
+
+Store the starting player rule with the match at creation. New matches
+on staging and production keep the previous game's loser as the next
+starter. Existing alternating matches keep alternating. Only introduce
+a new rule once every supported client can interpret it.
+
 ### Alternatives and review
 
 Google alone would simplify Android setup at the cost of leaving existing
 Apple-only players without their account. Supporting both adds browser
 handoff, client registration and revocation tests. Keep credentials and
 account creation on the server and protect local sessions with Android
-Keystore. Keep changes to supported versions and online recovery pending
-until those decisions are agreed.
+Keystore.
+
+A single version threshold was simpler to operate, but it already blocked
+the Android preview with an iOS update request. Separate minimums require
+testing combinations of supported builds. Revisit this policy if a change
+cannot coexist on the same server protocol. Reconnect behavior still needs
+a decision before the mixed match test.
 
 ---
 

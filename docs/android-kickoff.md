@@ -11,10 +11,11 @@ game terms. Each app owns its platform-specific instructions.
 ADR-0005 restores the same dice and completed turns after process death.
 Unconfirmed half-moves stay in memory.
 ADR-0006 provides both Google and Apple sign-in on Android. The same
-provider identity must lead to the same account on both platforms.
+provider identity must lead to the same account on both platforms. Each
+platform has its own minimum version for online play. A match keeps the
+same starting rule throughout.
 ADR-0007 keeps the familiar board with Android-native controls. ADR-0008
-sets the minimum at Android 8.0 (API 26). Online recovery and version compatibility
-under ADR-0006 remain open.
+sets the minimum at Android 8.0 (API 26). Online recovery under ADR-0006 remains open.
 We agreed on five outcomes, starting with Portes, and who owns each step.
 Technical proposals below remain open until discussed and recorded.
 
@@ -25,7 +26,7 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0006 | How do we handle reconnects, payload versions and older clients in mixed matches? |
+| 0006 | Which state do we restore on reconnect during a mixed match? |
 | 0008 | Which release devices and screen sizes will we test, and what performance is acceptable? |
 | 0009 | What must be ready for Google Play? What would stop a release? |
 
@@ -34,9 +35,9 @@ conditions for revisiting it. The numbers below reserve topics only.
 | Decision | My recommendation | What it costs or rules out |
 | --- | --- | --- |
 | First public release | Aim for all four variants, all play modes, handicaps, ratings, history, analysis, explanations and drills, five languages and TalkBack. Ship smaller builds to internal testers first. | A longer path to Google Play. Name any exceptions and agree when to revisit them. |
-| Android integration | Keep online reconciliation separate from offline recovery. | Agree on reconnect and version behavior for mixed matches. |
+| Android integration | Keep online reconciliation separate from offline recovery. | Agree on handling unconfirmed moves during a reconnect. |
 | Devices and quality | Cover a modest physical Android phone, a tablet layout and a real iPhone–Android match. | Agree on available hardware and acceptable response time, memory and battery use. An emulator alone cannot establish those budgets. |
-| Releases | Let each store ship fixes independently. Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
+| Releases | Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
 
 Work on the agreed parts of #372 has started. Keep the kickoff open until
 the remaining decisions are recorded. Bring each new architectural choice
