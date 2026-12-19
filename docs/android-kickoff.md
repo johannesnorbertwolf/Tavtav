@@ -3,8 +3,10 @@
 **Delivery plan agreed · 18 December 2026 · [Kickoff #370](https://github.com/johannesnorbertwolf/Tavtav/issues/370) · [Delivery tracker #371](https://github.com/johannesnorbertwolf/Tavtav/issues/371)**
 
 ADR-0001 settles the choice of independent Swift and Kotlin apps. ADR-0002
-places turn state and undo in the Kotlin engine. The five
-outcomes, Portes first, and the division of responsibilities are agreed.
+places turn state and undo in the Kotlin engine. ADR-0003 uses plain Kotlin
+for offline inference, starting with Portes. The LiteRT comparison is in
+the [backlog #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379).
+We agreed on five outcomes, starting with Portes, and who owns each step.
 Technical proposals below remain open until discussed and recorded.
 
 ## Joint decision agenda
@@ -14,7 +16,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0003 | How will each model run offline? Which Android runtime, export format and measurements will guide the choice? |
 | 0004 | How do we version common examples, model inputs, vocabulary and translations, and catch differences in CI? |
 | 0005 | How much of a turn survives process death? How do we recover history, analysis and drills across upgrades? |
 | 0006 | How do we handle account identity, reconnects, payload versions and older clients in mixed matches? |
@@ -27,7 +28,7 @@ conditions for revisiting it. The numbers below reserve topics only.
 | Decision | My recommendation | What it costs or rules out |
 | --- | --- | --- |
 | First public release | Aim for all four variants, all play modes, handicaps, ratings, history, analysis, explanations and drills, five languages and TalkBack. Ship smaller builds to internal testers first. | A longer path to Google Play. Name any exceptions and agree when to revisit them. |
-| Android architecture | Keep rules and search usable in plain Kotlin tests. Separate game state from screen state. Give storage, networking and inference small interfaces. | More initial design work. Decide module boundaries, state ownership, save compatibility and the model runtime together. |
+| Android integration | Give storage and networking small interfaces around the engine. | Decide how saved sessions survive upgrades and how to reconcile remote changes. |
 | Devices and quality | Cover a modest physical Android phone, a tablet layout and a real iPhone–Android match. | Agree on minimum Android version, available hardware and acceptable response time, memory and battery use. An emulator alone cannot establish those budgets. |
 | Releases | Let each store ship fixes independently. Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
 

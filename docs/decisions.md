@@ -120,6 +120,43 @@ terminates the process. ADR-0006 will cover conflicts with online updates.
 Revisit if multiple consumers need incompatible turn semantics or maintaining
 the session requires duplicating the rules in Android code.
 
+## ADR-0003 · Run the offline models in plain Kotlin
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+The trained Portes network is small. Its four dense layers use three ReLU
+activations and a sigmoid output. The repository already contains the
+float32 weights used for explanations. We can run that model directly and
+see whether it meets players' needs before taking on another dependency.
+
+### Decision
+
+- Start with a Kotlin evaluator and bundle the existing TXN1 export with the
+  engine. Keep training in Python. A player can start a game offline without
+  downloading weights or installing a separate service.
+- Load weights once off the UI thread. Keep intermediate values local to
+  each evaluation so a game and an analysis can use the same weights.
+- For Portes, verify every exported weight against the configured checkpoint.
+  Compare the encoded inputs, one-ply scores and selected moves with Python,
+  including a close choice, passes and terminal scores. Use an absolute
+  tolerance of 0.000002 for these scores. Verify on Android hardware too.
+
+### Alternatives and consequences
+
+LiteRT could improve throughput during deeper search or a long review.
+It would introduce a runtime dependency and a second model representation
+to validate. We would also need to preserve access to the intermediate
+values used by explanations. Plain Kotlin keeps the first implementation
+small and makes it straightforward to inspect a discrepancy.
+
+The trade-off is that we own the numerical implementation and it may use
+more CPU or battery. Check responsiveness on a real device as the app
+develops. If moves or analysis feel slow, or heat or battery use raises
+concerns, run the deferred [comparison #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379)
+before deciding whether to switch. The comparison is optional.
+
 ---
 
 ## Earlier decisions
