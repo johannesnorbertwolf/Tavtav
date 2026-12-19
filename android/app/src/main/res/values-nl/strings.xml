@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you">Jij</string>
+    <string name="roll_dice">Gooien</string>
+    <string name="pass_turn">Passen</string>
+    <string name="menu">Spelopties</string>
+    <string name="resume_game">Partij hervatten</string>
+    <string name="start_over">Nieuwe partij starten?</string>
+    <string name="saved_note">Je huidige partij blijft in je geschiedenis staan.</string>
+    <string name="cancel">Annuleren</string>
+    <string name="settings_bear_off">Uitspeelknop</string>
+    <string name="save_error">Je partij kon niet worden opgeslagen.</string>
+    <string name="retry">Opnieuw proberen</string>
+    <string name="play_computer">Spelen tegen de computer</string>
+    <string name="point_n">Punt %1$d</string>
+    <string name="checker_info">%1$s, %2$d</string>
+    <string name="rolled">%1$d en %2$d</string>
+    <string name="move_from_to">%1$s naar %2$s</string>
+    <plurals name="pip_count">
+        <item quantity="one">%1$d pip</item>
+        <item quantity="other">%1$d pips</item>
+    </plurals>
+    <string name="game_history">Mijn partijen</string>
+    <string name="unfinished">Bezig</string>
+    <string name="off_count">%1$d uitgespeeld</string>
+    <string name="no_saved_games">Nog geen partijen</string>
+    <string name="game_error">Deze partij kon niet worden geopend.</string>
+</resources>

@@ -65,6 +65,7 @@ class PortesGame private constructor(
         return roll
     }
 
+    fun gestures(): Map<Int, Map<Int, List<List<Step>>>> = turn?.gestures().orEmpty()
     fun playGesture(steps: List<Step>) = checkNotNull(turn).playGesture(steps)
     fun undo(): Boolean = turn?.undo() ?: false
 

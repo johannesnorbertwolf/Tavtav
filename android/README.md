@@ -1,10 +1,39 @@
-# Android · Portes engine
+# Android · Offline Portes
 
-This is the Kotlin engine for #372 and offline game recovery for #373.
-The playable Android screen and its device checks are still open.
+The first playable build (#373) runs a single game against the offline Portes
+model. You play White. Roll for the start, then the starter gets a fresh roll.
+Tap a source and target or drag. Choose the intermediate point if two paths
+hit different checkers. Undo reverses one gesture, even a multi-die drag.
+Use Done to confirm the final checker as well. The overflow menu opens My
+games, starts a new game and enables an optional round bear-off button.
+
+The app targets API 36 with a minimum of Android 8.0 (API 26). The debug
+package is `dev.tavtav.android.debug`. It needs no network permissions.
+This build covers one computer strength. Online play, the remaining variants,
+analysis and the full settings screen are outside this first milestone.
+
+## Screen and actions
+
+`MainActivity.kt` lays out player rows around the board in portrait and a
+scrollable control column beside it in landscape. System Back dismisses a
+sheet or clears a pending selection before leaving the screen. `BoardArt.kt`
+draws the board, checkers and dice. `Board.kt` uses the same slot geometry
+for markers, taps, drag targets and screen-reader actions. The board keeps
+its orientation when text uses a right-to-left script. Legal sources and
+destinations expose localized actions. A polite live region announces the
+roll, computer steps and result. Native screen text lives in the five sets
+of strings.xml. The game_terms.xml files are generated.
+
+`GameViewModel.kt` serializes actions, reads and writes files on the IO
+dispatcher and runs the computer model on a worker. It publishes immutable
+display states, blocks input during computer play and remembers the active
+game ID. A pending roll for the computer is played when that game reopens.
+The app saves history inside its private files directory.
 
 Under ADR-0002, each game, preview and drill owns an independent Kotlin
-`PortesTurn`. A single coordinator serializes gestures and Undo. Call
+`PortesTurn`. Its gestures group paths by source, target and resulting
+position, keeping the shortest way to the target. A single coordinator
+serializes gestures and Undo. Call
 `snapshot()` on attachment and after each accepted action to get the board,
 roll, legal steps, remaining dice choices and undo availability together.
 The snapshot is for display. It does not carry the full gesture history
@@ -58,6 +87,22 @@ cd android
 # On macOS with Swift
 ./tools/replay_exchange.sh
 ```
+
+For the app, set ANDROID_HOME to an Android SDK with platform 36 and build
+tools installed. From the android directory, use the commands below. Use
+a test emulator for instrumentation as the runner installs and removes
+the debug app. Enable airplane mode on that emulator for the offline check.
+
+```sh
+./gradlew :app:assembleDebug :app:lintDebug
+./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:installDebug
+```
+
+The instrumented game uses repeatable dice and the real offline evaluator.
+It exercises Compose accessibility actions through bar entry, passing,
+bearing off, undoing the winning step, confirming and reloading the score.
+It does not verify how spoken feedback sounds with TalkBack enabled.
 
 The JVM tests generate the existing Python Portes corpus without Core ML.
 They compare the search paths in order, final positions, scores and encodings.

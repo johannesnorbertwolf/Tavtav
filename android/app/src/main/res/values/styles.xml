@@ -1,0 +1,7 @@
+<resources>
+    <color name="launcher_background">#D5A667</color>
+    <style name="Theme.Tavtav" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAF4E9</item>
+        <item name="android:colorAccent">#8A4A22</item>
+    </style>
+</resources>
