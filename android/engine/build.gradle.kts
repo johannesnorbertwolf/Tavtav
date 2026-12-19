@@ -23,23 +23,28 @@ tasks.test {
     }
 }
 
-// Both parity inputs are generated from the repository, without Xcode or Core ML.
 val repository = rootDir.parentFile
+val portesWeights = repository.resolve(
+    "ios/TavliEngine/Sources/TavliEngine/ExplainResources/ExplainerNet_portes.bin"
+)
+
+// Package the shared float32 export directly. Only the tests require Python.
+tasks.processResources { from(portesWeights) }
+
 val python = providers.environmentVariable("PYTHON").orElse(repository.resolve(".venv/bin/python").path)
 val modelCases = tasks.register<Exec>("modelCases") {
     val output = layout.buildDirectory.dir("generated/portesModel")
     val script = rootDir.resolve("tools/portes_model_cases.py")
     workingDir = repository
     commandLine(python.get(), "-B", script, output.get().asFile)
-    inputs.files(script, repository.resolve("config/config-portes.yml"),
-        repository.resolve("ios/TavliEngine/Sources/TavliEngine/ExplainResources/ExplainerNet_portes.bin"))
+    inputs.files(script, repository.resolve("config/config-portes.yml"), portesWeights)
     inputs.files(fileTree(repository) {
         include("models/portes_gold_*.pth", "ai/**/*.py", "domain/**/*.py", "config/**/*.py")
     })
     outputs.dir(output)
 }
 
-tasks.processTestResources { from(modelCases) }
+tasks.processTestResources { from(modelCases) { include("portes_model_cases.json") } }
 
 val rulesCases = tasks.register<Exec>("rulesCases") {
     val script = repository.resolve("ios/scripts/generate_test_fixtures.py")

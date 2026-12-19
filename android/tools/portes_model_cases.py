@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from ai.checkpoint_io import load_agent_from_checkpoint
 from config.config_loader import ConfigLoader
-from domain.constants import WHITE
+from domain.constants import BLACK, WHITE
 from domain.dice import Dice
 from domain.portes_board import PortesBoard
 from domain.portes_move_generation import legal_moves
@@ -35,7 +35,6 @@ def verify_weights(evaluator):
     released = WEIGHTS.read_bytes()
     if released != expected:
         raise ValueError(f"{WEIGHTS.name} differs from the configured Portes checkpoint")
-    return released
 
 
 def evaluate(agent, boards, side):
@@ -50,8 +49,19 @@ def case(name, board, side, encoding, value):
                 encoding=encoding.tolist(), value=value)
 
 
+def roll_case(agent, name, board, side, roll):
+    """Keep moves and mover-perspective scores in Python search order."""
+    dice = Dice()
+    dice.set(*roll)
+    moves = legal_moves(board, side, dice)
+    scores = agent.evaluate_moves(board, moves, side, lookahead_plies=1)
+    return dict(name=name, slots=board.p, side="WHITE" if side == WHITE else "BLACK",
+                dice=roll, moves=[[[half.src, half.dst] for half in move.halves] for move in moves],
+                scores=scores)
+
+
 def near_tie(agent):
-    """Find a close top-two result in seeded one-ply self-play."""
+    """Return a close top-two result from seeded self-play and its source roll."""
     dice = Dice(rng=random.Random(137))
     for _ in range(4):
         board, side = PortesBoard.initial(), WHITE
@@ -76,11 +86,13 @@ def near_tie(agent):
                     second = ranked[1]
                     gap = values[second] - values[best]
                     if 1e-5 <= gap <= 2e-4:
-                        return dict(gap=gap, roll=[dice.die1.value, dice.die2.value],
-                                    better=case("near tie best", afterstates[best], -side,
-                                                encodings[best], values[best]),
-                                    runnerUp=case("near tie runner-up", afterstates[second], -side,
-                                                  encodings[second], values[second]))
+                        roll = [dice.die1.value, dice.die2.value]
+                        tie = dict(gap=gap, roll=roll,
+                                   better=case("near tie best", afterstates[best], -side,
+                                               encodings[best], values[best]),
+                                   runnerUp=case("near tie runner-up", afterstates[second], -side,
+                                                 encodings[second], values[second]))
+                        return tie, roll_case(agent, "near tie", board, side, roll)
                 board = afterstates[best]
             side = -side
         # A new game keeps using the same seeded dice stream.
@@ -98,7 +110,7 @@ def main():
     agent, meta = load_agent_from_checkpoint(ROOT / checkpoint, config)
     if meta["encoder_version"] != "portes_v1":
         raise ValueError(f"Unexpected Portes encoder: {meta['encoder_version']}")
-    weights = verify_weights(agent.board_evaluator)
+    verify_weights(agent.board_evaluator)
 
     boards = {
         "opening": PortesBoard.initial(),
@@ -116,13 +128,35 @@ def main():
         encodings, values = evaluate(agent, list(boards.values()), side)
         for (name, board), encoding, value in zip(boards.items(), encodings, values):
             cases.append(case(name, board, side, encoding, value))
-    fixtures = dict(checkpoint=checkpoint, cases=cases, nearTie=near_tie(agent))
+    tie, tie_roll = near_tie(agent)
+    opening = boards["opening"]
+    contact = boards["contact with bar overflow and a prime"]
+    race = boards["race with unequal borne-off counts"]
+    roll_inputs = [
+        ("opening white", opening, WHITE, (6, 1)),
+        ("opening black", opening, BLACK, (2, 5)),
+        ("opening doubles", opening, WHITE, (3, 3)),
+        ("forced pass", contact, BLACK, (3, 4)),
+        ("hit on bar entry", PortesBoard.from_counts(
+            white={0: 1, 19: 14}, black={1: 1, 3: 2, 24: 12},
+        ), WHITE, (1, 3)),
+        ("terminal single win", PortesBoard.from_counts(
+            white={23: 1, 24: 1}, black={1: 14}, white_off=13, black_off=1,
+        ), WHITE, (1, 2)),
+        ("terminal double win", PortesBoard.from_counts(
+            white={24: 15}, black={1: 1}, black_off=14,
+        ), BLACK, (1, 2)),
+        ("contact with bar overflow and a prime", contact, WHITE, (2, 1)),
+        ("race with unequal borne-off counts", race, BLACK, (5, 2)),
+    ]
+    rolls = [roll_case(agent, *roll_input) for roll_input in roll_inputs]
+    rolls.append(tie_roll)
+    fixtures = dict(checkpoint=checkpoint, cases=cases, nearTie=tie, rolls=rolls)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "portes_model_cases.json").write_text(
         json.dumps(fixtures, allow_nan=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
-    (args.output_dir / WEIGHTS.name).write_bytes(weights)
 
 
 if __name__ == "__main__":

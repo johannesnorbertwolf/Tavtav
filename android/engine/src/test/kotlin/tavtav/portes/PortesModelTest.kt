@@ -1,12 +1,12 @@
 package tavtav.portes
 
 import com.google.gson.Gson
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.exp
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class PortesModelTest {
     private data class ModelCase(
@@ -20,7 +20,15 @@ class PortesModelTest {
     }
 
     private data class NearTie(val gap: Double, val better: ModelCase, val runnerUp: ModelCase)
-    private data class Fixtures(val cases: List<ModelCase>, val nearTie: NearTie)
+    private data class Roll(
+        val name: String,
+        val slots: IntArray,
+        val side: Side,
+        val dice: IntArray,
+        val moves: List<List<IntArray>>,
+        val scores: List<Double>,
+    )
+    private data class Fixtures(val cases: List<ModelCase>, val nearTie: NearTie, val rolls: List<Roll>)
 
     private val fixtures by lazy {
         resource("portes_model_cases.json").bufferedReader().use {
@@ -28,8 +36,60 @@ class PortesModelTest {
         }
     }
 
-    private val model by lazy {
-        resource("ExplainerNet_portes.bin").use { ReferencePortesModel(it.readBytes()) }
+    private val model by lazy { PortesModel.load() }
+
+    @Test
+    fun scoresAndSelectedMovesMatchPythonInSearchOrder() {
+        assertTrue(fixtures.rolls.isNotEmpty())
+        for (roll in fixtures.rolls) {
+            val position = Position(roll.slots)
+            val (a, b) = roll.dice
+            val actual = model.evaluateMoves(position, roll.side, a, b)
+            val moves = roll.moves.map { path -> path.map { Step(it[0], it[1]) } }
+            assertEquals(moves, actual.map { it.play.steps }, roll.name)
+            assertEquals(roll.scores.size, actual.size, roll.name)
+            for ((i, candidate) in actual.withIndex()) {
+                assertEquals(roll.scores[i], candidate.score, 2e-6, "${roll.name} move $i")
+            }
+            val best = roll.scores.indices.maxByOrNull { roll.scores[it] }
+            val selected = model.bestMove(position, roll.side, a, b)
+            assertEquals(best?.let { moves[it] }, selected?.steps, roll.name)
+        }
+    }
+
+    @Test
+    fun selectedPlaysCompleteAGameThroughTheInteractiveEngine() {
+        val dice = Random(379)
+        var position = Position.initial()
+        var mover = Side.WHITE
+        repeat(512) { ply ->
+            val a = dice.nextInt(1, 7)
+            val b = dice.nextInt(1, 7)
+            val turn = PortesTurn(position, mover, a, b)
+            val play = model.bestMove(position, mover, a, b)
+            play?.steps?.forEach(turn::play)
+            assertTrue(turn.complete, "Incomplete play at ply $ply")
+            assertEquals(play?.result ?: position, turn.position, "After ply $ply")
+            position = turn.position
+            if (position.winner != null) {
+                assertEquals(mover, position.winner)
+                return
+            }
+            mover = mover.opponent
+        }
+        fail("Seeded self-play did not finish")
+    }
+
+    @Test
+    fun incompatibleExportsAreRejectedAtLoad() {
+        val bytes = resource("ExplainerNet_portes.bin").use { it.readBytes() }
+        assertFailsWith<IllegalArgumentException> { PortesModel(bytes.copyOf(bytes.size - 1)) }
+        assertFailsWith<IllegalArgumentException> { PortesModel(bytes + 0.toByte()) }
+        for (offset in listOf(0, 4, 8, 12)) {
+            val corrupt = bytes.copyOf()
+            corrupt[offset] = 42
+            assertFailsWith<IllegalArgumentException> { PortesModel(corrupt) }
+        }
     }
 
     @Test
@@ -69,43 +129,5 @@ class PortesModelTest {
 
     private fun resource(name: String) = checkNotNull(javaClass.getResourceAsStream("/$name")) {
         "Missing generated Portes test resource $name"
-    }
-}
-
-/** Scalar test reference for the little-endian TXN1 export in ExplainResources. */
-private class ReferencePortesModel(bytes: ByteArray) {
-    private data class Layer(val width: Int, val weights: FloatArray, val biases: FloatArray)
-
-    private val layers: List<Layer>
-
-    init {
-        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val magic = ByteArray(4).also { buffer.get(it) }
-        require(magic.decodeToString() == "TXN1")
-        val widths = listOf(414, 256, 128, 64, 1)
-        require(buffer.int == widths.size - 1)
-        layers = widths.zipWithNext().map { (input, output) ->
-            require(buffer.int == output && buffer.int == input)
-            Layer(input, FloatArray(output * input) { buffer.float }, FloatArray(output) { buffer.float })
-        }
-        require(!buffer.hasRemaining())
-    }
-
-    /** Raw sigmoid value for the side encoded as on roll. */
-    fun value(encoding: FloatArray): Double {
-        require(encoding.size == layers.first().width)
-        var activation = encoding
-        for ((index, layer) in layers.withIndex()) {
-            val hidden = index < layers.lastIndex
-            activation = FloatArray(layer.biases.size) { row ->
-                val offset = row * layer.width
-                var sum = layer.biases[row]
-                for (column in activation.indices) {
-                    sum += layer.weights[offset + column] * activation[column]
-                }
-                if (hidden) sum.coerceAtLeast(0f) else sum
-            }
-        }
-        return 1.0 / (1.0 + exp(-activation.single().toDouble()))
     }
 }
