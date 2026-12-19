@@ -151,7 +151,8 @@ def main():
     ]
     rolls = [roll_case(agent, *roll_input) for roll_input in roll_inputs]
     rolls.append(tie_roll)
-    fixtures = dict(checkpoint=checkpoint, cases=cases, nearTie=tie, rolls=rolls)
+    fixtures = dict(schemaVersion=1, variant=meta["variant"], encoder=meta["encoder_version"],
+                    checkpoint=checkpoint, cases=cases, nearTie=tie, rolls=rolls)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "portes_model_cases.json").write_text(

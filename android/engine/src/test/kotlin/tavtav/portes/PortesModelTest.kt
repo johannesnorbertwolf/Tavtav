@@ -28,11 +28,19 @@ class PortesModelTest {
         val moves: List<List<IntArray>>,
         val scores: List<Double>,
     )
-    private data class Fixtures(val cases: List<ModelCase>, val nearTie: NearTie, val rolls: List<Roll>)
+    private data class Fixtures(
+        val schemaVersion: Int, val variant: String, val encoder: String, val checkpoint: String,
+        val cases: List<ModelCase>, val nearTie: NearTie, val rolls: List<Roll>,
+    )
 
     private val fixtures by lazy {
         resource("portes_model_cases.json").bufferedReader().use {
-            Gson().fromJson(it, Fixtures::class.java)
+            Gson().fromJson(it, Fixtures::class.java).also { cases ->
+                assertEquals(1, cases.schemaVersion)
+                assertEquals("portes", cases.variant)
+                assertEquals("portes_v1", cases.encoder)
+                assertEquals("models/portes_gold_v5.pth", cases.checkpoint)
+            }
         }
     }
 

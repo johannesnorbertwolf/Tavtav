@@ -49,6 +49,8 @@ struct VariantFixtures: Decodable {
         let max_branch: Int?
     }
 
+    // Older locally generated files predate the version field and use the v1 layout.
+    let schema_version: Int?
     let variant: String
     let encoder_version: String
     let input_size: Int
@@ -69,7 +71,12 @@ struct VariantFixtures: Decodable {
             throw NSError(domain: "Fixtures", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "\(name).json not found — run ios/scripts/generate_test_fixtures.py --variant \(variant)"])
         }
-        return try JSONDecoder().decode(VariantFixtures.self, from: Data(contentsOf: url))
+        let fixtures = try JSONDecoder().decode(VariantFixtures.self, from: Data(contentsOf: url))
+        guard (fixtures.schema_version ?? 1) == 1 else {
+            throw NSError(domain: "Fixtures", code: 3, userInfo: [NSLocalizedDescriptionKey:
+                "Unsupported fixture schema in \(name).json"])
+        }
+        return fixtures
     }
 }
 

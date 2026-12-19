@@ -1,0 +1,61 @@
+name: Mobile game contracts
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mobile-contracts.yml"
+      - "shared/**"
+      - "android/engine/**"
+      - "android/gradle/**"
+      - "android/gradlew"
+      - "android/settings.gradle.kts"
+      - "android/tools/**"
+      - "android/app/src/main/res/**/game_terms.xml"
+      - "ios/TavliApp/TavliApp/Localizable.xcstrings"
+      - "ios/TavliEngine/**"
+      - "ios/scripts/generate_test_fixtures.py"
+      - "explain/vocab_i18n*.json"
+      - "models/*gold*.pth"
+      - "config/**"
+      - "ai/**"
+      - "domain/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-contracts-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Check shared terminology
+        run: python -B shared/export_terms.py --check
+      - name: Prepare reference models
+        run: |
+          python -m pip install torch==2.12.0 numpy==2.4.6 PyYAML==6.0.3
+          echo "PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Verify weights and coaching vocabulary
+        run: python -B -m unittest discover -s shared -v
+      - name: Compare Kotlin against Python
+        working-directory: android
+        run: ./gradlew :engine:test
+      - name: Compare Swift against the same Portes positions
+        run: |
+          mkdir -p ios/TavliEngine/Tests/TavliEngineTests/Fixtures
+          cp android/engine/build/generated/portesRules/portes.json ios/TavliEngine/Tests/TavliEngineTests/Fixtures/fixtures_portes.json
+          swift test --package-path ios/TavliEngine --filter 'PortesParityTests.test(Metadata|EncodingParity|LegalMoveAndApplyUndoParity|OutcomeParity)'
+      - name: Exchange game records in both directions
+        run: android/tools/replay_exchange.sh
