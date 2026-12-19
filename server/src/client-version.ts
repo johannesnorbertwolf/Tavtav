@@ -1,6 +1,5 @@
-// The app's version from `X-Tavtav-Client: ios/1.0.3 (412)` and the server's minimum
-// (`MIN_CLIENT_VERSION`, REFERENCE.md "Minimum app version"). Below it, /v1 answers 426
-// `upgrade_required` (the app shows "Please update the app to play online.").
+// X-Tavtav-Client carries the app platform and release version. Builds and
+// operating system versions do not participate in the /v1 compatibility check.
 
 /** [major, minor, patch] of a dotted version ("1.0.3", "1.1" = 1.1.0); null if unreadable. */
 export function parseVersion(text: string | null | undefined): number[] | null {
@@ -29,7 +28,11 @@ export function isBelowMinimum(header: string | null | undefined, minimum: strin
   return false;
 }
 
-/** The new-match starter rule while a minimum is set: every device then knows "loser". */
-export function starterRuleFor(minimum: string | undefined): "loser" | null {
-  return parseVersion(minimum) ? "loser" : null;
+/** Preserve the old gate for other readable client tags. Missing or
+ * unreadable headers retain the existing script and web behavior. */
+export function minimumForClient(
+  header: string | null | undefined,
+  versions: Pick<Env, "MIN_IOS_VERSION" | "MIN_ANDROID_VERSION">,
+): string {
+  return /^android\//i.test(header?.trim() ?? "") ? versions.MIN_ANDROID_VERSION : versions.MIN_IOS_VERSION;
 }

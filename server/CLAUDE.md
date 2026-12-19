@@ -32,7 +32,7 @@ mover's hand relayed live over the match socket (`ClientMessage` → `hand`, nev
 | `src/identity.ts` · `src/jwt.ts` | Apple/Google token verification (JWKS cache, nonce) · WebCrypto JWT helpers |
 | `src/apple-revoke.ts` · `src/account-hooks.ts` | Apple token exchange/revocation (only with `APPLE_*` secrets) · deletion hooks (#286 matches + "opponent left" pushes; #301 people/challenges/presence; #287 push tokens) |
 | `src/http.ts` · `src/log.ts` · `src/rate-limit.ts` | Error format/JSON helpers · JSON-line logger · per-IP/per-account limiter |
-| `src/client-version.ts` | Minimum app version (`MIN_CLIENT_VERSION` var → 426 `upgrade_required` on `/v1`) and the starter rule it switches on (new matches: loser starts games 2+) |
+| `src/client-version.ts` | Independent `MIN_IOS_VERSION` and `MIN_ANDROID_VERSION` checks on `/v1` return 426 `upgrade_required` for older clients |
 | `src/usage.ts` | Free-plan usage check (GraphQL Analytics) + once-a-day webhook alert |
 | `migrations/` | D1 migrations (`0001_initial.sql`: accounts, identities, match_index, ops_alerts; `0002_sessions.sql`; `0003_invites_push.sql`: invites, push_tokens; `0004_people.sql`: `match_index.played`, account privacy columns, contact_prefs, challenges, blocks; `0005_names.sql`: handles dropped, `name_key`; `0006_ratings.sql`: `accounts.rating` + `rated_matches`, `match_ratings`, `account_variant_stats`; `0007_rating_dice.sql`: `match_ratings.dice_shift`) |
 | `fixtures/` | Shared JSON fixtures, decoded by `test/fixtures.test.ts` **and** Swift `ServerAPITests` |
@@ -100,7 +100,6 @@ npm run deploy:staging    # needs wrangler login or CLOUDFLARE_API_TOKEN (CI doe
   (both moved, one result per match; #282 weighted dice rated with the expectation adjusted by
   the played rolls' average slider shift, fair = plain Elo exactly) in REFERENCE.md "Ratings".
   A new slider calibration changes future ratings: regenerate, never hand-edit.
-- **Who starts games 2+ is decided on the devices**, so every device of a match must use one
-  rule: change it only behind `MIN_CLIENT_VERSION` + a per-match `starter_rule` (REFERENCE.md
-  "Minimum app version"). Release day of 1.0.3: set production `MIN_CLIENT_VERSION`.
+- All supported builds must understand `NEW_MATCH_STARTER_RULE`. Store the rule on each
+  match at creation, independently of the platform minimums. See “Minimum app version”.
 - Dependencies are pinned exactly (no `^`), each ≥ 2 weeks old when added.

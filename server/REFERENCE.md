@@ -62,9 +62,9 @@ iOS app ──HTTPS /v1/…──► Worker (src/index.ts) ──► D1 "DB": ac
   (Swift: `unknown`/`other`, raw-string error codes and events). A breaking change means
   `/v2` served alongside `/v1` until old builds are gone. Server code bumps `SERVER_VERSION`
   (`src/version.ts` = `package.json` version).
-- **Client header**: every request sends `X-Tavtav-Client: ios/<version> (<build>)`. Below
-  the minimum app version (`MIN_CLIENT_VERSION`, "Minimum app version" below) every `/v1`
-  request answers `426 upgrade_required` (the app: "Please update the app to play online.").
+- Apps identify themselves in `X-Tavtav-Client` as `ios/<version> (<build>)` or
+  `android/<version> (<build>)`. On `/v1`, older apps receive `426 upgrade_required`
+  with the minimum version for their platform.
 - **Auth** (#285): `Authorization: Bearer <accessToken>` on every endpoint marked *auth*.
   Access tokens are short-lived (1 h); on `401 token_expired` the app calls
   `/v1/auth/refresh` once and retries. Refresh tokens rotate on every use. Missing, forged or
@@ -358,7 +358,7 @@ the app sends `X-Tavtav-Features: takeback` on every request and the socket upgr
 stores it per seat (`seats.features`, noted on load / write / roll / takeback / socket connect).
 No flag (a 1.0.x / 1.1 app, or never seen yet) → `state: none` for both and `ask` is 409. So an
 old app never receives a request, event or rewound payload it cannot read; old apps ignore the
-new `takeback` snapshot key. `MIN_CLIENT_VERSION` is unchanged. Storage: `ROOM_MIGRATIONS` step 5
+new `takeback` snapshot key. Both version requirements are unchanged. Storage: `ROOM_MIGRATIONS` step 5
 (`match.takeback_state / takeback_by / takeback_count`, `seats.features`); no D1 migration.
 
 ### Server dice (#286)
@@ -704,20 +704,27 @@ rated matches per variant (for per-variant ratings later; not shown).
 
 ### Minimum app version + who starts games 2+ (`src/client-version.ts`)
 
-- **`MIN_CLIENT_VERSION`** (a wrangler var per environment, e.g. `"1.0.3"`; empty = off).
-  Set: every `/v1` request whose `X-Tavtav-Client` names a lower version gets `426
-  upgrade_required` (checked in `dispatch` after the IP limit; `/health`, the web pages and a
-  request without a readable header pass). Staging has `1.0.3`, production `""`.
-- **Who starts games 2+.** Each device works the next game's starter out from the payload
-  (the server doesn't know who won a game), so all devices of a match must use the same rule.
-  Builds up to 1.0.2 alternate; 1.0.3 has the previous game's **loser** start. While a minimum
-  is set, `MatchRoom.create` stores `starter_rule = 'loser'` (room migration 4, fixed per match,
-  test seam `starterRule`) and every snapshot carries `starterRule: "loser"`; the creator's app
-  writes it into the payload (`OnlineMatchPayload.loserStarts`). Matches made before keep
-  alternating, so a running match never changes rules.
-- **Release day of 1.0.3:** set production `MIN_CLIENT_VERSION` to `"1.0.3"` (`wrangler.jsonc`,
-  deploy) once the build is live in the App Store. From then on 1.0.2 is asked to update and
-  new matches use loser-starts. Never set it before the build is live (nobody could play).
+In `wrangler.jsonc`, set `MIN_IOS_VERSION` and `MIN_ANDROID_VERSION` separately.
+An empty string disables the check for that platform. Development leaves both
+empty. Staging accepts iOS 1.0.3 and Android 0.1.0 or newer. Production keeps
+the previous 1.0.3 threshold for both until the first Android rollout. Set
+the Android minimum to a supported Play build before enabling it. Raise a
+minimum only when the replacement is available to affected players.
+
+After the IP limit and before authentication, `dispatch` compares the numeric
+major, minor and patch in the header, ignoring build numbers. Android 0.1
+equals 0.1.0. For compatibility other readable client tags follow the iOS
+minimum. Unreadable or missing headers, web pages and health checks pass.
+This is a compatibility check. Authentication and authorization remain mandatory
+on protected routes.
+
+**Who starts games 2+** is part of the match. Both clients derive the starter
+from the game result. Staging and production set `NEW_MATCH_STARTER_RULE` to
+`loser`. Development leaves it empty for alternating starts. MatchRoom stores
+`starter_rule` at creation (room migration 4) and returns it as `starterRule`
+in snapshots. The creator records it in the payload. Old matches without the
+field alternate starts. Changing either platform minimum never changes the
+rule. Before introducing a new rule, check all supported builds understand it.
 
 ### Universal links (#287, `src/web.ts`)
 

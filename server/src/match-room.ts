@@ -33,7 +33,6 @@ import {
 import { cryptoRandom, type DiceRandom, drawRoll } from "./dice";
 import { applyMatchRating, diceAdjustedExpectation, type RatedSide, ratingOf, type SideResult } from "./rating";
 import { SLIDER_LOG_ODDS } from "./elo-handicap";
-import { starterRuleFor } from "./client-version";
 import { Logger } from "./log";
 import { checkPayloadSize, PayloadError, type PlyDice, readPlyDice, rewindLastPly } from "./payload";
 import { SERVICE_NAME } from "./version";
@@ -269,8 +268,8 @@ export class MatchRoom extends DurableObject<Env> {
   /** Test seams (set inside `runInDurableObject`). */
   random: DiceRandom = cryptoRandom;
   now: () => number = () => Date.now();
-  /** New matches' starter rule: "loser" while a minimum app version is set (client-version.ts). */
-  starterRule: () => "loser" | null = () => starterRuleFor(this.env.MIN_CLIENT_VERSION);
+  /** Stored once at creation. Both platforms use the same rule across releases. */
+  starterRule: () => "loser" | null = () => this.env.NEW_MATCH_STARTER_RULE === "loser" ? "loser" : null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);

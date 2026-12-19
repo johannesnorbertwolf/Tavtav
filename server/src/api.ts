@@ -358,9 +358,8 @@ export const MatchSnapshot = object({
    */
   rated: optional(bool()),
   /**
-   * Who starts games 2+: "loser" (the previous game's loser), set at creation while the
-   * server has a minimum app version (every device then knows the rule). Absent = the
-   * games alternate from `startingPlayer` (older matches, older builds).
+   * Who starts games 2+: "loser" (the previous game's loser), fixed at creation.
+   * If absent, the games alternate from `startingPlayer` (legacy matches).
    */
   starterRule: optional(literal("loser")),
   /** #317: the take-back state; absent from servers/matches without it. */
