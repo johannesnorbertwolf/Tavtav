@@ -12,7 +12,7 @@ java {
 
 dependencies {
     testImplementation(kotlin("test-junit5"))
-    testImplementation("com.google.code.gson:gson:2.13.2")
+    implementation("com.google.code.gson:gson:2.13.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
