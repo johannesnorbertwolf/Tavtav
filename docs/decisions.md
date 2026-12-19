@@ -211,6 +211,42 @@ no priority over Android wording decisions. Move those translations to a
 neutral catalog if Xcode key churn or Android-first changes make the mapping
 hard to maintain. Revisit the boundary if shared phrases repeatedly diverge.
 
+## ADR-0005 · Restore the roll and completed turns after an interruption
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+A roll must survive a crash. Losing it gives the player a different set of
+choices and can change the outcome. Replaying a few tentative moves with
+the same dice is acceptable. Match the recovery behavior of iOS.
+
+### Decision
+
+- Keep a versioned local record per game. Persist its identity, time, rules,
+  players and settings, completed turns in their original order, score and
+  any pending roll. A roll becomes durable before the player sees it.
+- Keep staged half-moves, Undo within the turn, drags and animation state
+  in memory. A screen recreation can reattach to that session. After process
+  death, replay the completed turns and present the entire pending roll on
+  the board at the beginning of that turn.
+- Commit the completed turn and clear its pending roll in a single atomic
+  write. Include passes and the final result. If the write fails, preserve
+  the previous record and allow retry. Never silently reroll.
+- Keep finished games. Keep recoverable analysis and review or drill
+  progress keyed to the game. A missing analysis can be recomputed.
+  Upgrades must read older supported records and leave unreadable or newer
+  records intact. Online reconciliation is a separate decision.
+
+### Alternatives and consequences
+
+Persisting each touch would require saving gesture boundaries, tentative
+routes and undo history. That would make recovery more fragile across rule
+engine upgrades. Saving only completed turns would lose dice. With the
+chosen boundary, a crash after 8→10 on a 2–3 roll restores the checker on
+8 and both dice. A crash after confirming 8→10 and 5→8 restores both moves.
+Revisit if replaying an unfinished turn proves burdensome for players.
+
 ---
 
 ## Earlier decisions

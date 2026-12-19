@@ -8,6 +8,8 @@ for offline inference, starting with Portes. The LiteRT comparison is in
 the [backlog #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379).
 ADR-0004 shares game examples, model inputs, coaching vocabulary and selected
 game terms. Each app owns its platform-specific instructions.
+ADR-0005 restores the same dice and completed turns after process death.
+Unconfirmed half-moves stay in memory.
 We agreed on five outcomes, starting with Portes, and who owns each step.
 Technical proposals below remain open until discussed and recorded.
 
@@ -18,7 +20,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0005 | How much of a turn survives process death? How do we recover history, analysis and drills across upgrades? |
 | 0006 | How do we handle account identity, reconnects, payload versions and older clients in mixed matches? |
 | 0007 | Which interactions should feel the same and which should follow Android conventions? |
 | 0008 | Which OS versions, screen sizes and real devices will we test, and what performance is acceptable? |
@@ -29,7 +30,7 @@ conditions for revisiting it. The numbers below reserve topics only.
 | Decision | My recommendation | What it costs or rules out |
 | --- | --- | --- |
 | First public release | Aim for all four variants, all play modes, handicaps, ratings, history, analysis, explanations and drills, five languages and TalkBack. Ship smaller builds to internal testers first. | A longer path to Google Play. Name any exceptions and agree when to revisit them. |
-| Android integration | Give storage and networking small interfaces around the engine. | Decide how saved sessions survive upgrades and how to reconcile remote changes. |
+| Android integration | Keep online reconciliation separate from offline recovery. | Agree on account, reconnect and version behavior for mixed matches. |
 | Devices and quality | Cover a modest physical Android phone, a tablet layout and a real iPhone–Android match. | Agree on minimum Android version, available hardware and acceptable response time, memory and battery use. An emulator alone cannot establish those budgets. |
 | Releases | Let each store ship fixes independently. Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
 
