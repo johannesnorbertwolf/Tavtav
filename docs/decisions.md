@@ -157,6 +157,60 @@ develops. If moves or analysis feel slow, or heat or battery use raises
 concerns, run the deferred [comparison #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379)
 before deciding whether to switch. The comparison is optional.
 
+## ADR-0004 · Share game meaning and keep platform wording native
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+An Android player and an iPhone player should see the same game and learn
+the same terminology. The German bear-off label “Vom Brett” was a deliberate
+choice. A correction should reach both apps. “Two players on this iPad”,
+TalkBack actions and store instructions depend on the platform. There are
+already 600 entries in the main iOS catalog, including 153 with formatting
+markers, and 13 more in the spoken-turn catalog.
+
+### Decision
+
+- Keep a small, versioned registry of shared game terms with stable IDs.
+  Start with static labels as screens are ported. Reuse the translations
+  already maintained in the iOS catalog for these IDs and export Android
+  string resources. Commit generated resources so a normal Android build
+  needs neither Xcode nor Python. A wording change from either platform
+  updates the common source and both outputs in the same review.
+- Keep each platform's navigation, gestures, accessibility instructions,
+  plural rules and formatted sentences in its native resources. Let a
+  designer shorten a label for one platform by explicitly taking it out of
+  the shared set and recording why. Require English, German, Dutch, Greek
+  and Persian coverage for shared terms. Check missing or stale resources
+  automatically. A translation can still be wrong or too long, so review
+  layouts and right-to-left reading order in the app.
+- Reuse the versioned coaching vocabulary and trained model exports. Bind
+  concepts to the variant, model identity, encoder and weight digest. Keep
+  explanation facts common while rendering links and accessibility actions
+  natively. Never load a vocabulary for a different network.
+- Generate the large rule and model examples from the pinned Python source
+  and checkpoint. Keep small regression examples reproducible in tests.
+  Record the input format version, variant and encoder. Require an explicit
+  version change for incompatible layouts. Preserve old wire examples so
+  a platform can continue to read records from older clients.
+- Run targeted checks on relevant pull requests. Compare legal sequences,
+  intermediate positions, undo and replay exactly, and numerical results
+  within the tolerance for the model. Include the two-way Swift and Kotlin
+  exchange when a shared game contract changes. Keep device checks for
+  integrated builds.
+
+### Alternatives and consequences
+
+Copying all translations once would be quick but lets wording drift. A
+single universal format for every sentence would require us to translate
+between platform conventions for placeholders, plurals and spoken actions.
+The selective approach adds a small export step and an explicit choice
+about which terms are shared. The existing catalog's location gives iOS
+no priority over Android wording decisions. Move those translations to a
+neutral catalog if Xcode key churn or Android-first changes make the mapping
+hard to maintain. Revisit the boundary if shared phrases repeatedly diverge.
+
 ---
 
 ## Earlier decisions

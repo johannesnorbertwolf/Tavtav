@@ -6,6 +6,8 @@ ADR-0001 settles the choice of independent Swift and Kotlin apps. ADR-0002
 places turn state and undo in the Kotlin engine. ADR-0003 uses plain Kotlin
 for offline inference, starting with Portes. The LiteRT comparison is in
 the [backlog #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379).
+ADR-0004 shares game examples, model inputs, coaching vocabulary and selected
+game terms. Each app owns its platform-specific instructions.
 We agreed on five outcomes, starting with Portes, and who owns each step.
 Technical proposals below remain open until discussed and recorded.
 
@@ -16,7 +18,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0004 | How do we version common examples, model inputs, vocabulary and translations, and catch differences in CI? |
 | 0005 | How much of a turn survives process death? How do we recover history, analysis and drills across upgrades? |
 | 0006 | How do we handle account identity, reconnects, payload versions and older clients in mixed matches? |
 | 0007 | Which interactions should feel the same and which should follow Android conventions? |
