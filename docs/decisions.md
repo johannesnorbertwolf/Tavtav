@@ -1,9 +1,311 @@
-Training decisions:
+# Tavtav architecture decisions
+
+Give each new architecture decision record (ADR) a stable number, date, status,
+context, alternatives, consequences and a reason to revisit it. Keep accepted
+decisions as history. When a decision changes, add a new record and mark the
+affected part of the old one as superseded.
+
+## ADR-0001 · Two native apps with independent engines
+
+**Accepted · 18 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370) · Option B**
+
+Supersedes the Android reuse assumption in the original iPad decision 3 below.
+The iOS architecture and offline play requirement stand.
+
+### Context
+
+Johannes wants an Android player to feel that Tavtav was designed for their
+device. Both platforms deserve the same investment in the board, responsiveness,
+accessibility, coaching and reliability. Either platform can originate an
+improvement. We also want to keep shipping the existing iOS app throughout
+Android development.
+
+### Decision
+
+- Keep Swift, SwiftUI and the Swift engine on iOS. Build Android in Kotlin with
+  Jetpack Compose and an independent Kotlin engine. Each client owns its UI,
+  application lifecycle, storage, accessibility and on-device inference integration.
+- Keep both clients in this repository. Share Python training and research, source
+  model weights, explanation vocabulary, translation content, test cases and the
+  online service and protocol. Export platform-specific resources as needed.
+  Each client must be able to play against the computer offline.
+- Treat product features as covering both clients by default. Make intentional
+  differences explicit. Navigation, gestures, layouts and screen-reader actions
+  should suit each platform. A player can expect the same rules, scoring and
+  coaching capabilities on either device.
+- Verify agreement automatically. Use Python as the reference for the behavior
+  it defines, the server contract for online exchanges and shared scenarios for
+  player interactions. Keep an example of each cross-platform regression.
+
+### Why we chose B
+
+Both A and B allow a fully native Android interface. The deciding question was
+how we want to develop and diagnose the game underneath it. With B, a developer
+can follow a tap from Compose through move generation, undo and replay in Kotlin.
+Each platform can tune memory use, background work and inference independently.
+We can build Android without first extracting a portable engine from the shipping
+app. Our existing Python-to-Swift comparisons give us a practical way to check a
+second port.
+
+**A · Shared Swift engine.** One rules implementation would remove duplicate fixes.
+It would also make the Android build depend on the Swift toolchain and a
+Kotlin–Swift bridge. Core ML, Accelerate and Combine dependencies would still
+need separation or replacements. We prefer the ongoing cost of testing two
+implementations to owning that integration.
+
+**C · Kotlin Multiplatform.** A shared Kotlin core would require moving working
+iOS behavior into a new engine and integrating it back into Swift.
+
+**D · Shared UI framework.** Rebuilding the polished iOS experience would put
+it at risk and tie future changes to a common UI stack.
+
+### Consequences and review
+
+Engine changes can require two fixes. The server stores most of a match record
+without interpreting its moves, so clients can disagree even when the server
+accepts a turn. Compare legal paths, resulting positions, scores, undo and replay
+exactly. Compare numerical evaluations within documented tolerances using fixed
+inputs. Device speed and search deadlines can legitimately change a close AI choice.
+
+For example, in Portes, two legal orders can lead to the same position. An AI
+search may collapse them. A player must still be able to play either order and
+the other phone must replay the actual steps. Testing only the final board would
+miss this bug.
+
+Revisit the decision if repeated differences escape those checks or duplicate
+engine work routinely delays one platform. Record concrete failures and costs
+before reconsidering a shared core. Android libraries, module boundaries,
+launch scope, device coverage and release criteria remain open.
+
+## ADR-0002 · Let the Kotlin engine own unfinished turns
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+For a Portes roll of 2–3, a player can move 8→10 and then refill 8 from 5.
+Between those gestures, play, a drill and an opponent's preview all need to
+agree on the intermediate board and the legal continuation. A screen can be
+recreated while the player is still thinking.
+
+### Decision
+
+- Keep rules and turn state in a plain Kotlin engine module. Each independent
+  game, drill attempt or preview has its own session. For Portes, `PortesTurn`
+  owns the staged steps, position, remaining dice choices and gesture history.
+- Apply each gesture atomically. Undo reverses the last accepted gesture,
+  including any intermediate hits. Rejecting a gesture leaves the turn intact.
+  Keep ambiguous die assignments until the player's next step resolves them.
+- A screen's Android ViewModel holds or connects to the session, orders actions
+  and publishes a read-only snapshot. It coordinates saves, network messages
+  and background work. It keeps no second mutable copy of the position.
+- Compose displays the snapshot and owns transient visuals such as a checker
+  following a finger. A cancelled drag cannot consume a die. The engine can
+  replay a recorded move without any Android UI.
+
+### Alternatives and consequences
+
+Putting the unfinished turn directly in the ViewModel would simplify the
+first screen and retain it across rotation. It would also require each new
+consumer to depend on that screen's coordination logic or extract the same
+behavior later. A standalone session costs an extra boundary and requires
+the app to manage its lifetime explicitly. It lets us exercise real gestures,
+undo and replay from a JVM test and reuse the behavior across screens.
+
+After 8→10, a newly attached view must see the checker on 10, the remaining 3
+and 5→8 as a legal step. Undo must restore the starting board and both dice.
+These are in-memory guarantees. ADR-0005 will decide what to save if the OS
+terminates the process. ADR-0006 will cover conflicts with online updates.
+
+Revisit if multiple consumers need incompatible turn semantics or maintaining
+the session requires duplicating the rules in Android code.
+
+## ADR-0003 · Run the offline models in plain Kotlin
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+The trained Portes network is small. Its four dense layers use three ReLU
+activations and a sigmoid output. The repository already contains the
+float32 weights used for explanations. We can run that model directly and
+see whether it meets players' needs before taking on another dependency.
+
+### Decision
+
+- Start with a Kotlin evaluator and bundle the existing TXN1 export with the
+  engine. Keep training in Python. A player can start a game offline without
+  downloading weights or installing a separate service.
+- Load weights once off the UI thread. Keep intermediate values local to
+  each evaluation so a game and an analysis can use the same weights.
+- For Portes, verify every exported weight against the configured checkpoint.
+  Compare the encoded inputs, one-ply scores and selected moves with Python,
+  including a close choice, passes and terminal scores. Use an absolute
+  tolerance of 0.000002 for these scores. Verify on Android hardware too.
+
+### Alternatives and consequences
+
+LiteRT could improve throughput during deeper search or a long review.
+It would introduce a runtime dependency and a second model representation
+to validate. We would also need to preserve access to the intermediate
+values used by explanations. Plain Kotlin keeps the first implementation
+small and makes it straightforward to inspect a discrepancy.
+
+The trade-off is that we own the numerical implementation and it may use
+more CPU or battery. Check responsiveness on a real device as the app
+develops. If moves or analysis feel slow, or heat or battery use raises
+concerns, run the deferred [comparison #379](https://github.com/johannesnorbertwolf/Tavtav/issues/379)
+before deciding whether to switch. The comparison is optional.
+
+## ADR-0004 · Share game meaning and keep platform wording native
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+An Android player and an iPhone player should see the same game and learn
+the same terminology. The German bear-off label “Vom Brett” was a deliberate
+choice. A correction should reach both apps. “Two players on this iPad”,
+TalkBack actions and store instructions depend on the platform. There are
+already 600 entries in the main iOS catalog, including 153 with formatting
+markers, and 13 more in the spoken-turn catalog.
+
+### Decision
+
+- Keep a small, versioned registry of shared game terms with stable IDs.
+  Start with static labels as screens are ported. Reuse the translations
+  already maintained in the iOS catalog for these IDs and export Android
+  string resources. Commit generated resources so a normal Android build
+  needs neither Xcode nor Python. A wording change from either platform
+  updates the common source and both outputs in the same review.
+- Keep each platform's navigation, gestures, accessibility instructions,
+  plural rules and formatted sentences in its native resources. Let a
+  designer shorten a label for one platform by explicitly taking it out of
+  the shared set and recording why. Require English, German, Dutch, Greek
+  and Persian coverage for shared terms. Check missing or stale resources
+  automatically. A translation can still be wrong or too long, so review
+  layouts and right-to-left reading order in the app.
+- Reuse the versioned coaching vocabulary and trained model exports. Bind
+  concepts to the variant, model identity, encoder and weight digest. Keep
+  explanation facts common while rendering links and accessibility actions
+  natively. Never load a vocabulary for a different network.
+- Generate the large rule and model examples from the pinned Python source
+  and checkpoint. Keep small regression examples reproducible in tests.
+  Record the input format version, variant and encoder. Require an explicit
+  version change for incompatible layouts. Preserve old wire examples so
+  a platform can continue to read records from older clients.
+- Run targeted checks on relevant pull requests. Compare legal sequences,
+  intermediate positions, undo and replay exactly, and numerical results
+  within the tolerance for the model. Include the two-way Swift and Kotlin
+  exchange when a shared game contract changes. Keep device checks for
+  integrated builds.
+
+### Alternatives and consequences
+
+Copying all translations once would be quick but lets wording drift. A
+single universal format for every sentence would require us to translate
+between platform conventions for placeholders, plurals and spoken actions.
+The selective approach adds a small export step and an explicit choice
+about which terms are shared. The existing catalog's location gives iOS
+no priority over Android wording decisions. Move those translations to a
+neutral catalog if Xcode key churn or Android-first changes make the mapping
+hard to maintain. Revisit the boundary if shared phrases repeatedly diverge.
+
+## ADR-0005 · Restore the roll and completed turns after an interruption
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+A roll must survive a crash. Losing it gives the player a different set of
+choices and can change the outcome. Replaying a few tentative moves with
+the same dice is acceptable. Match the recovery behavior of iOS.
+
+### Decision
+
+- Keep a versioned local record per game. Persist its identity, time, rules,
+  players and settings, completed turns in their original order, score and
+  any pending roll. A roll becomes durable before the player sees it.
+- Keep staged half-moves, Undo within the turn, drags and animation state
+  in memory. A screen recreation can reattach to that session. After process
+  death, replay the completed turns and present the entire pending roll on
+  the board at the beginning of that turn.
+- Commit the completed turn and clear its pending roll in a single atomic
+  write. Include passes and the final result. If the write fails, preserve
+  the previous record and allow retry. Never silently reroll.
+- Keep finished games. Keep recoverable analysis and review or drill
+  progress keyed to the game. A missing analysis can be recomputed.
+  Upgrades must read older supported records and leave unreadable or newer
+  records intact. Online reconciliation is a separate decision.
+
+### Alternatives and consequences
+
+Persisting each touch would require saving gesture boundaries, tentative
+routes and undo history. That would make recovery more fragile across rule
+engine upgrades. Saving only completed turns would lose dice. With the
+chosen boundary, a crash after 8→10 on a 2–3 roll restores the checker on
+8 and both dice. A crash after confirming 8→10 and 5→8 restores both moves.
+Revisit if replaying an unfinished turn proves burdensome for players.
+
+---
+
+## ADR-0007 · Preserve the Tavtav board and use Android interactions
+
+**Accepted · 19 December 2026 · Offline play [#373](https://github.com/johannesnorbertwolf/Tavtav/issues/373)**
+
+### Context and decision
+
+The board is the part players learn by touch. Preserve the Caramel board,
+checker and dice appearance, point orientation, tap and drag paths, legal
+targets, Undo and Done. Keep game coordinates independent of the direction
+of surrounding text. Give TalkBack users an equivalent way to play each
+legal move, including re-entry and bearing off.
+
+Use Compose for Android controls and layouts. Follow Android conventions
+for system Back, menus, sheets, navigation, insets and accessibility.
+Back must never silently concede a game. Fit controls beside the board
+or below it as space allows. Check portrait, landscape and a tablet before
+reusing the design throughout the app.
+
+### Alternatives and review
+
+Copying iOS screen layouts would make Android navigation unfamiliar.
+Redesigning the board from scratch would force a returning player to relearn
+gestures. Keep the two clients free to improve independently and reconsider
+the boundary if playtesting reveals a platform-specific obstacle.
+
+## ADR-0008 · Start with Android 8.0 and verify on modest hardware
+
+**Minimum accepted · 19 December 2026 · Release test matrix still open**
+
+### Context and decision
+
+Set the Android app's minimum to API 26 (Android 8.0). The game should be
+usable on an older phone with limited resources. Keep the build and target
+SDK independent of that minimum. Exercise startup, local saves, drawing,
+input and offline inference at the minimum before release. Check adaptive
+layouts on a tablet and verify responsiveness, memory and battery on a
+modest physical Android phone. Record device and OS with the results.
+
+### Alternatives and review
+
+Raising the minimum would reduce the compatibility matrix and exclude
+players before we have measured a problem. Revisit if a required dependency
+or a demonstrated device problem makes API 26 impractical. The Android 15
+emulator validates functionality but cannot establish performance on old
+hardware. Exact release devices and budgets still need agreement.
+
+---
+
+## Earlier decisions
+
+### Training
+
 1. Always train with terminal reward only (no shaped rewards).
 
 ---
 
-# iPad app / Swift port decisions
+### iPad app / Swift port decisions
 
 Context: we are building a native, offline iPad app for the trained Plakoto AI
 (Android intended later). These are the architectural decisions made for that effort.
@@ -22,7 +324,8 @@ Context: we are building a native, offline iPad app for the trained Plakoto AI
    HalfMove / GameBoard as reference types so a HalfMove mutates the board on apply) was
    well worth reusing.
 
-3. **Native SwiftUI now; Android later.** Best iPad result and learning path. Because the
+3. **Native SwiftUI now; Android later.** *Android reuse assumption superseded by ADR-0001.*
+   Best iPad result and learning path. Because the
    engine + model are shared (Swift package + Core ML), a future Android app only needs a
    new UI layer, not a new brain.
 
