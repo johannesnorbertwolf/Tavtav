@@ -20,7 +20,7 @@ run downloads the build dependencies.
 ```sh
 cd android
 ./gradlew :engine:test
-# On macOS with Swift and the iOS test fixtures prepared
+# On macOS with Swift
 ./tools/replay_exchange.sh
 ```
 
