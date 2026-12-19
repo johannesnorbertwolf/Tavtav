@@ -249,6 +249,37 @@ Revisit if replaying an unfinished turn proves burdensome for players.
 
 ---
 
+## ADR-0006 · Keep the same player identity on Android and iOS
+
+**Identity accepted · 19 December 2026 · Online play [#374](https://github.com/johannesnorbertwolf/Tavtav/issues/374)**
+
+### Context and decision
+
+Offer both Google and Apple on Android. A player who signed in with Apple
+on an iPhone should be able to pick Apple on Android and return to the same
+Tavtav account, with the same rating, people and matches. Do the same for
+Google. Keep offline play independent of sign-in. Test accounts on staging
+are separate from production accounts.
+
+Keep the existing server identity key (provider and verified subject).
+Use Android Credential Manager with an allowed Google web audience. Use
+Apple browser authorization with a Services ID associated with the existing
+primary Apple app. Verify a returning player on each platform with the real
+provider before release. Never infer that two accounts belong together from
+their names or addresses. Linking existing accounts would be a separate
+product decision.
+
+### Alternatives and review
+
+Google alone would simplify Android setup at the cost of leaving existing
+Apple-only players without their account. Supporting both adds browser
+handoff, client registration and revocation tests. Keep credentials and
+account creation on the server and protect local sessions with Android
+Keystore. Keep changes to supported versions and online recovery pending
+until those decisions are agreed.
+
+---
+
 ## ADR-0007 · Preserve the Tavtav board and use Android interactions
 
 **Accepted · 19 December 2026 · Offline play [#373](https://github.com/johannesnorbertwolf/Tavtav/issues/373)**
