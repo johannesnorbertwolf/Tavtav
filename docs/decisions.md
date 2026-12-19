@@ -249,6 +249,54 @@ Revisit if replaying an unfinished turn proves burdensome for players.
 
 ---
 
+## ADR-0007 · Preserve the Tavtav board and use Android interactions
+
+**Accepted · 19 December 2026 · Offline play [#373](https://github.com/johannesnorbertwolf/Tavtav/issues/373)**
+
+### Context and decision
+
+The board is the part players learn by touch. Preserve the Caramel board,
+checker and dice appearance, point orientation, tap and drag paths, legal
+targets, Undo and Done. Keep game coordinates independent of the direction
+of surrounding text. Give TalkBack users an equivalent way to play each
+legal move, including re-entry and bearing off.
+
+Use Compose for Android controls and layouts. Follow Android conventions
+for system Back, menus, sheets, navigation, insets and accessibility.
+Back must never silently concede a game. Fit controls beside the board
+or below it as space allows. Check portrait, landscape and a tablet before
+reusing the design throughout the app.
+
+### Alternatives and review
+
+Copying iOS screen layouts would make Android navigation unfamiliar.
+Redesigning the board from scratch would force a returning player to relearn
+gestures. Keep the two clients free to improve independently and reconsider
+the boundary if playtesting reveals a platform-specific obstacle.
+
+## ADR-0008 · Start with Android 8.0 and verify on modest hardware
+
+**Minimum accepted · 19 December 2026 · Release test matrix still open**
+
+### Context and decision
+
+Set the Android app's minimum to API 26 (Android 8.0). The game should be
+usable on an older phone with limited resources. Keep the build and target
+SDK independent of that minimum. Exercise startup, local saves, drawing,
+input and offline inference at the minimum before release. Check adaptive
+layouts on a tablet and verify responsiveness, memory and battery on a
+modest physical Android phone. Record device and OS with the results.
+
+### Alternatives and review
+
+Raising the minimum would reduce the compatibility matrix and exclude
+players before we have measured a problem. Revisit if a required dependency
+or a demonstrated device problem makes API 26 impractical. The Android 15
+emulator validates functionality but cannot establish performance on old
+hardware. Exact release devices and budgets still need agreement.
+
+---
+
 ## Earlier decisions
 
 ### Training
