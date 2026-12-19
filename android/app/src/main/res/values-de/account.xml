@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_account">Online-Konto</string>
+    <string name="auth_staging">Anmeldung in der Testumgebung</string>
+    <string name="auth_same_provider">Wenn du schon auf dem iPhone spielst, melde dich mit demselben Anbieter an wie dort.</string>
+    <string name="auth_google">Mit Google anmelden</string>
+    <string name="auth_apple">Mit Apple anmelden</string>
+    <string name="auth_offline">Du kannst auch ohne Anmeldung offline spielen.</string>
+    <string name="auth_rating">Spielstärke %1$d</string>
+    <string name="auth_display_name">Anzeigename</string>
+    <string name="auth_save_name">Namen speichern</string>
+    <string name="auth_sign_out">Abmelden</string>
+    <string name="auth_not_configured">Dieser Anmeldeanbieter ist für diese Testversion nicht eingerichtet.</string>
+    <string name="auth_failed">Die Anmeldung ist fehlgeschlagen. Versuch es noch einmal.</string>
+    <string name="auth_network">Prüfe deine Internetverbindung und versuch es noch einmal.</string>
+    <string name="auth_expired">Deine Sitzung ist abgelaufen. Melde dich erneut an.</string>
+    <string name="auth_update">Aktualisiere die App, um fortzufahren.</string>
+    <string name="auth_invalid_name">Verwende 3–20 Zeichen. Erlaubt sind Buchstaben, Ziffern, Leerzeichen, Punkte, Unterstriche und Bindestriche.</string>
+    <string name="auth_name_taken">Dieser Anzeigename ist bereits vergeben.</string>
+    <string name="auth_browser">Schließe die Anmeldung im Browser ab und kehre dann zur App zurück.</string>
+    <string name="auth_signout_local">Du bist auf diesem Gerät abgemeldet. Die App konnte den Server nicht erreichen.</string>
+</resources>

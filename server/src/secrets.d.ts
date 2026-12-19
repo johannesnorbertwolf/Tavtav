@@ -13,6 +13,9 @@ interface TavtavSecrets {
    * answers 503 without it); `wrangler dev` falls back to a fixed development key.
    */
   SESSION_KEY?: string;
+  /** Web Services ID grouped with the iOS app and its exact HTTPS return URL. */
+  APPLE_SERVICE_ID?: string;
+  APPLE_RETURN_URL?: string;
   /** Sign in with Apple key (.p8) for token revocation on account deletion (#285). */
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;

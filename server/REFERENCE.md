@@ -115,6 +115,9 @@ Every endpoint is in the route table (`src/routes.ts`); until its ticket lands i
 |---|---|---|---|---|
 | `GET /health` (`?deep=1`) | – | → `HealthResponse` (503 if a deep check fails) | – | **#284 ✓** |
 | `POST /v1/auth/apple` | – | `AppleSignInRequest` → `AuthSession` | – | **#285 ✓** |
+| `POST /v1/auth/apple/start` | – | Android nonce digest → Apple authorize URL | #374 |
+| `POST /auth/apple/return` | – | Apple form post → localized Android return link | #374 |
+| `POST /v1/auth/apple/finish` | – | state + ticket + nonce → AuthSession or 204 on cancellation | #374 |
 | `POST /v1/auth/google` | – | `GoogleSignInRequest` → `AuthSession` (503 until `GOOGLE_CLIENT_IDS` is set) | – | **#285 ✓** |
 | `POST /v1/auth/refresh` | – | `RefreshRequest` → `AuthSession` | – | **#285 ✓** |
 | `POST /v1/auth/dev` | – | `DevSignInRequest` → `AuthSession`; **development only** (404 in staging/production) | – | **#285 ✓** |
@@ -180,6 +183,21 @@ hooks). App side: `ServerAuth.swift` (`AuthClient`) in TavliEngine.
   `https://www.googleapis.com/oauth2/v3/certs`: RS256, `iss` `https://accounts.google.com` or
   `accounts.google.com`, `aud` ∈ `GOOGLE_CLIENT_IDS` (var, comma separated; empty → 503
   `unavailable`), `exp`, `iat`, `sub`, nonce.
+- **Android browser sign-in** (#374, migration 0009). Start with a
+  `nonceHash` (SHA-256 lowercase hex). The server returns a URL for Apple
+  with a random state and no email or name scopes. Apple posts the code
+  and state to the exact HTTPS return URL. The server stores the code and
+  ticket hash with the attempt, and offers a package-specific Android
+  intent link holding the state and a random single-use ticket. Finish
+  supplies those two values plus the raw nonce. A conditional DELETE
+  claims the attempt once before exchanging the code with Apple. Attempts
+  expire after five minutes and hourly pruning removes leftover rows.
+  Cancellation consumes the attempt and returns 204. After an interrupted
+  exchange start a fresh sign-in. Web tokens must match the Services ID
+  audience and original nonce. Both paths use the existing (apple, subject)
+  key. Account deletion revokes native and web grants with their respective
+  client IDs. The web grant lives separately in `apple_web_grants` and
+  cascades on account deletion.
 - **JWKS cache**: per isolate, `Cache-Control: max-age` (default 1 h, ≤ 24 h); a token with an
   unknown `kid` refetches at most once a minute (key rotation); JWKS fetch failure → 503.
   Any verification failure → `401 unauthorized` ("Identity token rejected: <why>").
@@ -926,10 +944,11 @@ listed in `src/secrets.d.ts`; `npx wrangler secret list --env …`). Local dev: 
 | `ALERT_WEBHOOK_URL` | usage alert | e.g. `https://ntfy.sh/<long-random-topic>` (free, phone app) or a Slack/Discord webhook |
 | `SESSION_KEY` | #285 sessions | **required** in staging/production (sign-in answers 503 without it). `openssl rand -base64 48`; one per environment. Rotating it signs every access token out (refresh tokens keep working, so apps refresh transparently) |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | #285 Apple revocation | optional; the Sign in with Apple key (see "Accounts setup"); `APPLE_PRIVATE_KEY` = the `.p8` file's whole text (`npx wrangler secret put APPLE_PRIVATE_KEY --env production < AuthKey_XXXX.p8`) |
+| `APPLE_SERVICE_ID` / `APPLE_RETURN_URL` | #374 browser sign-in | Configure per environment alongside all three Apple key settings. Use a Services ID associated with the existing primary iOS app and the exact HTTPS URL ending in `/auth/apple/return`. Leave unset to disable browser sign-in without changing native sign-in. |
 | `APNS_KEY_ID` / `APNS_PRIVATE_KEY` | #287 push | optional (pushes are skipped and logged without them); the APNs auth key id + the `.p8` file's whole text. Copied from the **GitHub repository secrets** of the same names by the `server-secrets` workflow — see "Push + universal links setup". The team id is the var `APNS_TEAM_ID` (`8XRKL83C4V`, in `wrangler.jsonc`) |
 
 Non-secret config lives in `wrangler.jsonc` `vars` (per environment): `GOOGLE_CLIENT_IDS` (#285)
-= the iOS OAuth client id(s), comma separated, empty until the Google client exists;
+= the iOS OAuth and Android web client IDs, comma separated;
 `APNS_TEAM_ID` (#287) = `8XRKL83C4V`.
 
 ### Accounts setup (the user, once, #285)

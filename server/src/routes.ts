@@ -3,7 +3,7 @@
 // naming their ticket, so the app and tests can see the full surface from day one.
 // A ticket that builds an endpoint adds its `handler` here (and keeps REFERENCE.md in sync).
 
-export type Ticket = "#284" | "#285" | "#286" | "#287" | "#301" | "#303" | "#317";
+export type Ticket = "#284" | "#285" | "#286" | "#287" | "#301" | "#303" | "#317" | "#374";
 export type Auth = "none" | "required";
 
 export interface RouteContext {
@@ -41,6 +41,9 @@ export const CONTRACT_ROUTES: Route[] = [
 
   // Accounts (#285)
   r("POST", "/v1/auth/apple", "#285", "none", "Sign in with Apple identity token → AuthSession"),
+  r("POST", "/v1/auth/apple/start", "#374", "none", "Start Android browser sign-in"),
+  r("POST", "/auth/apple/return", "#374", "none", "Apple web form_post → return to Android"),
+  r("POST", "/v1/auth/apple/finish", "#374", "none", "Redeem the Android return ticket → AuthSession"),
   r("POST", "/v1/auth/google", "#285", "none", "Sign in with Google id_token → AuthSession"),
   r("POST", "/v1/auth/refresh", "#285", "none", "Rotate refresh token → AuthSession"),
   r("POST", "/v1/auth/dev", "#285", "none", "Development only: sign in without a provider token → AuthSession"),

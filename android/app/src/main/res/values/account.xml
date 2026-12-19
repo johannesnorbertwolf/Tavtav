@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_account">Online account</string>
+    <string name="auth_staging">Staging sign-in</string>
+    <string name="auth_same_provider">If you already play on iPhone, sign in with the same provider you use there.</string>
+    <string name="auth_google">Sign in with Google</string>
+    <string name="auth_apple">Sign in with Apple</string>
+    <string name="auth_offline">You can play offline without signing in.</string>
+    <string name="auth_rating">Rating %1$d</string>
+    <string name="auth_display_name">Display name</string>
+    <string name="auth_save_name">Save name</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="auth_not_configured">This sign-in provider isn’t configured for this test build.</string>
+    <string name="auth_failed">Sign-in failed. Try again.</string>
+    <string name="auth_network">Check your internet connection and try again.</string>
+    <string name="auth_expired">Your session expired. Sign in again.</string>
+    <string name="auth_update">Update the app to continue.</string>
+    <string name="auth_invalid_name">Use 3–20 letters, digits, spaces, dots, underscores or hyphens.</string>
+    <string name="auth_name_taken">That display name is already taken.</string>
+    <string name="auth_browser">Finish in your browser, then return to the app.</string>
+    <string name="auth_signout_local">You’re signed out on this device. The app couldn’t reach the server.</string>
+</resources>

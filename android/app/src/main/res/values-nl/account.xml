@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_account">Online account</string>
+    <string name="auth_staging">Inloggen in de testomgeving</string>
+    <string name="auth_same_provider">Speel je al op iPhone? Log dan in met dezelfde aanbieder die je daar gebruikt.</string>
+    <string name="auth_google">Inloggen met Google</string>
+    <string name="auth_apple">Inloggen met Apple</string>
+    <string name="auth_offline">Je kunt offline spelen zonder in te loggen.</string>
+    <string name="auth_rating">Rating %1$d</string>
+    <string name="auth_display_name">Weergavenaam</string>
+    <string name="auth_save_name">Naam opslaan</string>
+    <string name="auth_sign_out">Uitloggen</string>
+    <string name="auth_not_configured">Deze inlogaanbieder is niet ingesteld voor deze testversie.</string>
+    <string name="auth_failed">Inloggen is mislukt. Probeer het opnieuw.</string>
+    <string name="auth_network">Controleer je internetverbinding en probeer het opnieuw.</string>
+    <string name="auth_expired">Je sessie is verlopen. Log opnieuw in.</string>
+    <string name="auth_update">Werk de app bij om verder te gaan.</string>
+    <string name="auth_invalid_name">Gebruik 3–20 tekens. Toegestaan zijn letters, cijfers, spaties, punten, underscores en koppeltekens.</string>
+    <string name="auth_name_taken">Deze weergavenaam is al in gebruik.</string>
+    <string name="auth_browser">Rond het inloggen af in je browser en ga daarna terug naar de app.</string>
+    <string name="auth_signout_local">Je bent op dit apparaat uitgelogd. De app kon de server niet bereiken.</string>
+</resources>

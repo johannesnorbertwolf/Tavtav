@@ -12,6 +12,7 @@ import {
   signInWithGoogle,
   updateAccount,
 } from "./accounts";
+import { appleBrowserStart, appleBrowserReturn, appleBrowserFinish } from "./apple-browser";
 import { API_VERSION, type HealthResponse } from "./api";
 import { HttpError, errorResponse, json, withStandardHeaders } from "./http";
 import { Logger } from "./log";
@@ -89,6 +90,9 @@ async function health(rc: RouteContext): Promise<Response> {
 
 const HANDLERS: Partial<Record<string, Route["handler"]>> = {
   "GET /health": health,
+  "POST /v1/auth/apple/start": appleBrowserStart,
+  "POST /auth/apple/return": appleBrowserReturn,
+  "POST /v1/auth/apple/finish": appleBrowserFinish,
   "POST /v1/auth/apple": signInWithApple,
   "POST /v1/auth/google": signInWithGoogle,
   "POST /v1/auth/refresh": refresh,

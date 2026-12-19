@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_account">حساب آنلاین</string>
+    <string name="auth_staging">ورود به محیط آزمایشی</string>
+    <string name="auth_same_provider">اگر قبلاً در آیفون بازی می‌کنی، با همان سرویسی وارد شو که در آیفون استفاده می‌کنی.</string>
+    <string name="auth_google">ورود با گوگل</string>
+    <string name="auth_apple">ورود با اپل</string>
+    <string name="auth_offline">برای بازی آفلاین نیازی به ورود به حساب نیست.</string>
+    <string name="auth_rating">امتیاز %1$d</string>
+    <string name="auth_display_name">نام نمایشی</string>
+    <string name="auth_save_name">ذخیرهٔ نام</string>
+    <string name="auth_sign_out">خروج از حساب</string>
+    <string name="auth_not_configured">این سرویس ورود برای این نسخهٔ آزمایشی پیکربندی نشده است.</string>
+    <string name="auth_failed">ورود ناموفق بود. دوباره تلاش کن.</string>
+    <string name="auth_network">اتصال اینترنتت را بررسی کن و دوباره تلاش کن.</string>
+    <string name="auth_expired">نشستت منقضی شده است. دوباره وارد شو.</string>
+    <string name="auth_update">برای ادامه، برنامه را به‌روزرسانی کن.</string>
+    <string name="auth_invalid_name">از ۳ تا ۲۰ نویسه استفاده کن. حروف، رقم‌ها، فاصله، نقطه، زیرخط و خط تیره مجازند.</string>
+    <string name="auth_name_taken">این نام نمایشی قبلاً انتخاب شده است.</string>
+    <string name="auth_browser">ورود را در مرورگر کامل کن و بعد به برنامه برگرد.</string>
+    <string name="auth_signout_local">در این دستگاه از حساب خارج شدی. برنامه نتوانست با سرور ارتباط برقرار کند.</string>
+</resources>

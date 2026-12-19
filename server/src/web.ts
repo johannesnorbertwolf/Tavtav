@@ -30,7 +30,10 @@ export type PageLanguage = "en" | "de" | "nl" | "el";
 
 /** The best of our page languages for an Accept-Language header (q-values honoured). */
 export function pageLanguage(header: string | null): PageLanguage {
-  const supported: PageLanguage[] = ["en", "de", "nl", "el"];
+  return preferredLanguage(header, ["en", "de", "nl", "el"]);
+}
+
+export function preferredLanguage<T extends string>(header: string | null, supported: readonly T[]): T | "en" {
   const ranked = (header ?? "")
     .split(",")
     .map((part, i) => {
@@ -41,7 +44,7 @@ export function pageLanguage(header: string | null): PageLanguage {
     .filter((x) => x.lang && Number.isFinite(x.q) && x.q > 0)
     .sort((a, b) => b.q - a.q || a.i - b.i);
   for (const { lang } of ranked) {
-    if ((supported as string[]).includes(lang)) return lang as PageLanguage;
+    if (supported.includes(lang as T)) return lang as T;
   }
   return "en";
 }

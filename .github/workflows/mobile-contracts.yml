@@ -6,6 +6,7 @@ on:
       - ".github/workflows/mobile-contracts.yml"
       - "shared/**"
       - "android/**"
+      - "server/fixtures/auth-session.json"
       - "ios/TavliApp/TavliApp/Localizable.xcstrings"
       - "ios/TavliEngine/**"
       - "ios/scripts/generate_test_fixtures.py"
@@ -35,7 +36,7 @@ jobs:
           java-version: "21"
       - name: Build the Android app and device tests
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
   compare:
     runs-on: macos-latest
     timeout-minutes: 20

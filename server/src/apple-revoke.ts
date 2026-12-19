@@ -21,12 +21,12 @@ export function appleRevocationConfigured(env: Env): boolean {
 }
 
 /** The ES256 client secret Apple's REST endpoints want (valid 5 minutes). */
-export async function appleClientSecret(env: Env, now: number): Promise<string> {
+export async function appleClientSecret(env: Env, now: number, clientId = APPLE_BUNDLE_ID): Promise<string> {
   const key = await importP8(env.APPLE_PRIVATE_KEY!);
   const iat = Math.floor(now / 1000);
   return signEs256(
     { kid: env.APPLE_KEY_ID!, typ: "JWT" },
-    { iss: env.APPLE_TEAM_ID!, iat, exp: iat + 300, aud: "https://appleid.apple.com", sub: APPLE_BUNDLE_ID },
+    { iss: env.APPLE_TEAM_ID!, iat, exp: iat + 300, aud: "https://appleid.apple.com", sub: clientId },
     key,
   );
 }
@@ -79,7 +79,7 @@ export async function storeAppleRefreshToken(
 }
 
 /** Revokes Apple refresh tokens of a deleted account. Never throws. */
-export async function revokeAppleTokens(env: Env, log: Logger, tokens: string[]): Promise<number> {
+export async function revokeAppleTokens(env: Env, log: Logger, tokens: string[], clientId = APPLE_BUNDLE_ID): Promise<number> {
   if (tokens.length === 0) return 0;
   if (!appleRevocationConfigured(env)) {
     log.info("apple.revoke.skipped", { reason: "APPLE_* secrets not set", tokens: tokens.length });
@@ -89,8 +89,8 @@ export async function revokeAppleTokens(env: Env, log: Logger, tokens: string[])
   for (const token of tokens) {
     try {
       const res = await postForm(APPLE_REVOKE_URL, {
-        client_id: APPLE_BUNDLE_ID,
-        client_secret: await appleClientSecret(env, identityDeps.now()),
+        client_id: clientId,
+        client_secret: await appleClientSecret(env, identityDeps.now(), clientId),
         token,
         token_type_hint: "refresh_token",
       });

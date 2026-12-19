@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_account">Διαδικτυακός λογαριασμός</string>
+    <string name="auth_staging">Σύνδεση στο δοκιμαστικό περιβάλλον</string>
+    <string name="auth_same_provider">Αν παίζεις ήδη σε iPhone, συνδέσου με τον ίδιο πάροχο που χρησιμοποιείς εκεί.</string>
+    <string name="auth_google">Σύνδεση με Google</string>
+    <string name="auth_apple">Σύνδεση με Apple</string>
+    <string name="auth_offline">Μπορείς να παίξεις εκτός σύνδεσης χωρίς να συνδεθείς σε λογαριασμό.</string>
+    <string name="auth_rating">Βαθμολογία %1$d</string>
+    <string name="auth_display_name">Εμφανιζόμενο όνομα</string>
+    <string name="auth_save_name">Αποθήκευση ονόματος</string>
+    <string name="auth_sign_out">Αποσύνδεση</string>
+    <string name="auth_not_configured">Αυτός ο πάροχος σύνδεσης δεν έχει ρυθμιστεί για αυτήν τη δοκιμαστική έκδοση.</string>
+    <string name="auth_failed">Η σύνδεση απέτυχε. Δοκίμασε ξανά.</string>
+    <string name="auth_network">Έλεγξε τη σύνδεσή σου στο διαδίκτυο και δοκίμασε ξανά.</string>
+    <string name="auth_expired">Η συνεδρία σου έληξε. Συνδέσου ξανά.</string>
+    <string name="auth_update">Ενημέρωσε την εφαρμογή για να συνεχίσεις.</string>
+    <string name="auth_invalid_name">Χρησιμοποίησε 3–20 χαρακτήρες. Επιτρέπονται γράμματα, ψηφία, κενά, τελείες, κάτω παύλες και ενωτικά.</string>
+    <string name="auth_name_taken">Αυτό το εμφανιζόμενο όνομα χρησιμοποιείται ήδη.</string>
+    <string name="auth_browser">Ολοκλήρωσε τη σύνδεση στο πρόγραμμα περιήγησης και μετά γύρισε στην εφαρμογή.</string>
+    <string name="auth_signout_local">Αποσυνδέθηκες από αυτήν τη συσκευή. Η εφαρμογή δεν μπόρεσε να επικοινωνήσει με τον διακομιστή.</string>
+</resources>
