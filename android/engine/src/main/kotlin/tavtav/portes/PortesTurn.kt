@@ -1,7 +1,23 @@
 package tavtav.portes
 
-/** One unfinished turn. Undo restores a whole gesture, including hits, dice and legal continuations. */
-class PortesTurn(start: Position, val side: Side, die1: Int, die2: Int) {
+/** A read-only view of one instant. The roll stays visible even on a forced pass.
+ * Remaining options contain only playable dice. An overshoot may have two interpretations. */
+@ConsistentCopyVisibility
+data class TurnSnapshot internal constructor(
+    val side: Side,
+    val die1: Int,
+    val die2: Int,
+    val position: Position,
+    val played: List<Step>,
+    val remainingOptions: Set<List<Int>>,
+    val legalSteps: Set<Step>,
+    val canUndo: Boolean,
+) {
+    val complete: Boolean get() = legalSteps.isEmpty()
+}
+
+/** One unfinished turn. Serialize its actions on one owner and publish snapshots to observers. */
+class PortesTurn(start: Position, val side: Side, private val die1: Int, private val die2: Int) {
     private data class Frame(val board: Position, val played: List<Step>, val routes: List<Route>)
 
     private val history = mutableListOf(Frame(start, emptyList(), start.generate(side, die1, die2, forSearch = false)))
@@ -17,6 +33,10 @@ class PortesTurn(start: Position, val side: Side, die1: Int, die2: Int) {
     val remainingOptions: Set<List<Int>> get() = current.routes.mapTo(linkedSetOf()) {
         it.dice.drop(current.played.size).sorted()
     }
+
+    fun snapshot() = TurnSnapshot(
+        side, die1, die2, position, played, remainingOptions, legalSteps, canUndo = history.size > 1,
+    )
 
     fun play(step: Step) = playGesture(listOf(step))
 

@@ -8,6 +8,38 @@ class PortesTurnTest {
         this[13] = -2; this[1] = -13
     })
 
+    @Test fun reattachingMidTurnGetsOneConsistentSnapshot() {
+        val turn = PortesTurn(midpoint, Side.WHITE, 2, 3)
+        val opening = turn.snapshot()
+        turn.play(Step(8, 10))
+        val reattached = turn.snapshot()
+        assertEquals(1, reattached.position[10])
+        assertEquals(0, reattached.position[8])
+        assertEquals(listOf(Step(8, 10)), reattached.played)
+        assertEquals(setOf(listOf(3)), reattached.remainingOptions)
+        assertTrue(Step(5, 8) in reattached.legalSteps)
+        assertTrue(reattached.canUndo)
+        assertFalse(reattached.complete)
+
+        assertTrue(turn.undo())
+        assertEquals(opening, turn.snapshot())
+        assertFalse(opening.canUndo)
+        assertEquals(0, reattached.position[8], "Undo cannot change an earlier snapshot")
+        assertEquals(listOf(Step(8, 10)), reattached.played)
+    }
+
+    @Test fun drillAndGameAreIndependentEvenFromTheSamePosition() {
+        val game = PortesTurn(midpoint, Side.WHITE, 2, 3)
+        val drill = PortesTurn(midpoint, Side.WHITE, 2, 3)
+        game.play(Step(8, 10))
+        val gameState = game.snapshot()
+        drill.playGesture(listOf(Step(5, 8), Step(8, 10)))
+        assertTrue(drill.snapshot().complete)
+        assertTrue(drill.undo())
+        assertFalse(drill.snapshot().canUndo)
+        assertEquals(gameState, game.snapshot())
+    }
+
     @Test fun eitherMoveOrderSurvivesPlayUndoAndReplay() {
         val reverse = listOf(Step(8, 10), Step(5, 8))
         val turn = PortesTurn(midpoint, Side.WHITE, 2, 3)
@@ -59,6 +91,10 @@ class PortesTurnTest {
         val turn = PortesTurn(start, Side.BLACK, 1, 6)
         assertTrue(turn.complete)
         assertTrue(turn.legalSteps.isEmpty())
+        val passed = turn.snapshot()
+        assertEquals(1 to 6, passed.die1 to passed.die2)
+        assertTrue(passed.complete)
+        assertFalse(passed.canUndo)
         assertFailsWith<IllegalArgumentException> { turn.play(Step(25, 19)) }
     }
 

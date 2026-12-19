@@ -1,8 +1,14 @@
-# Android · Portes prototype
+# Android · Portes engine
 
 This is the JVM validation work for #372. The Android screen, persistence,
-production inference runtime and device build are still open. The standalone
-turn object is a candidate for ADR-0002.
+production inference runtime and device build are still open.
+
+Under ADR-0002, each game, preview and drill owns an independent Kotlin
+`PortesTurn`. A single coordinator serializes gestures and Undo. Call
+`snapshot()` on attachment and after each accepted action to get the board,
+roll, legal steps, remaining dice choices and undo availability together.
+The snapshot is for display. It does not carry the full gesture history
+needed for restoring a terminated process.
 
 ## Run locally
 
