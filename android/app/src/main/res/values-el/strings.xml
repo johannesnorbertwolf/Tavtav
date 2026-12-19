@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you">Εσύ</string>
+    <string name="roll_dice">Ρίξε τα ζάρια</string>
+    <string name="pass_turn">Πάσο</string>
+    <string name="menu">Επιλογές παρτίδας</string>
+    <string name="resume_game">Συνέχισε την παρτίδα</string>
+    <string name="start_over">Να ξεκινήσεις νέα παρτίδα;</string>
+    <string name="saved_note">Η τρέχουσα παρτίδα θα παραμείνει στο ιστορικό σου.</string>
+    <string name="cancel">Άκυρο</string>
+    <string name="settings_bear_off">Κουμπί μαζέματος</string>
+    <string name="save_error">Δεν ήταν δυνατή η αποθήκευση της παρτίδας σου.</string>
+    <string name="retry">Δοκίμασε ξανά</string>
+    <string name="play_computer">Παίξε με Υπολογιστή</string>
+    <string name="point_n">Θέση %1$d</string>
+    <string name="checker_info">%1$s, %2$d</string>
+    <string name="rolled">%1$d και %2$d</string>
+    <string name="move_from_to">Από %1$s προς %2$s</string>
+    <plurals name="pip_count">
+        <item quantity="one">%1$d βήμα</item>
+        <item quantity="other">%1$d βήματα</item>
+    </plurals>
+    <string name="game_history">Οι παρτίδες μου</string>
+    <string name="unfinished">Σε εξέλιξη</string>
+    <string name="off_count">%1$d μαζεμένα</string>
+    <string name="no_saved_games">Καμία παρτίδα ακόμα</string>
+    <string name="game_error">Δεν ήταν δυνατό το άνοιγμα αυτής της παρτίδας.</string>
+</resources>

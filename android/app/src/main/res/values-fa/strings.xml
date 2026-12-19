@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you">تو</string>
+    <string name="roll_dice">تاس بریز</string>
+    <string name="pass_turn">رد کردن نوبت</string>
+    <string name="menu">گزینه‌های بازی</string>
+    <string name="resume_game">ادامهٔ بازی</string>
+    <string name="start_over">بازی تازه‌ای شروع می‌کنی؟</string>
+    <string name="saved_note">بازی فعلی در تاریخچه‌ات می‌ماند.</string>
+    <string name="cancel">لغو</string>
+    <string name="settings_bear_off">دکمهٔ بیرون بردن</string>
+    <string name="save_error">بازی‌ات ذخیره نشد.</string>
+    <string name="retry">تلاش دوباره</string>
+    <string name="play_computer">بازی با کامپیوتر</string>
+    <string name="point_n">خانهٔ %1$d</string>
+    <string name="checker_info">%1$s، %2$d</string>
+    <string name="rolled">%1$d و %2$d</string>
+    <string name="move_from_to">از %1$s به %2$s</string>
+    <plurals name="pip_count">
+        <item quantity="one">%1$d پیپ</item>
+        <item quantity="other">%1$d پیپ</item>
+    </plurals>
+    <string name="game_history">بازی‌های من</string>
+    <string name="unfinished">در جریان</string>
+    <string name="off_count">%1$d مهره بیرون</string>
+    <string name="no_saved_games">هنوز بازی‌ای نیست</string>
+    <string name="game_error">این بازی باز نشد.</string>
+</resources>

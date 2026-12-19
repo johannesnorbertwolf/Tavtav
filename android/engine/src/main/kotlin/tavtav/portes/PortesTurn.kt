@@ -38,6 +38,37 @@ class PortesTurn(start: Position, val side: Side, private val die1: Int, private
         side, die1, die2, position, played, remainingOptions, legalSteps, canUndo = history.size > 1,
     )
 
+    /** Shortest single-checker paths by source and destination, one per resulting position. */
+    fun gestures(): Map<Int, Map<Int, List<List<Step>>>> {
+        val frame = current
+        val start = frame.played.size
+        val options = linkedMapOf<Int, MutableMap<Int, MutableMap<Position, List<Step>>>>()
+        for (route in frame.routes) {
+            val steps = route.play.steps
+            val first = steps.getOrNull(start) ?: continue
+            val destinations = options.getOrPut(first.from) { linkedMapOf() }
+            var board = frame.board
+            var point = first.from
+            for (index in start until steps.size) {
+                val step = steps[index]
+                if (step.from != point) break
+                board = board.afterLegalStep(side, step)
+                point = step.to
+
+                val results = destinations.getOrPut(point) { linkedMapOf() }
+                val length = index - start + 1
+                val shortest = results.values.firstOrNull()?.size ?: length
+                if (length < shortest) results.clear()
+                if (length <= shortest) {
+                    results.putIfAbsent(board, steps.subList(start, index + 1).toList())
+                }
+            }
+        }
+        return options.mapValues { (_, destinations) ->
+            destinations.mapValues { (_, results) -> results.values.toList() }
+        }
+    }
+
     fun play(step: Step) = playGesture(listOf(step))
 
     /** A compound drag must specify its intermediate landings. Reject a bad suffix atomically. */

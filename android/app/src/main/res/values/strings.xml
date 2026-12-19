@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you">You</string>
+    <string name="roll_dice">Roll dice</string>
+    <string name="pass_turn">Pass</string>
+    <string name="menu">Game options</string>
+    <string name="resume_game">Continue game</string>
+    <string name="start_over">Start a new game?</string>
+    <string name="saved_note">Your current game will stay in your history.</string>
+    <string name="cancel">Cancel</string>
+    <string name="settings_bear_off">Bear-off button</string>
+    <string name="save_error">Couldn\'t save your game.</string>
+    <string name="retry">Retry</string>
+    <string name="play_computer">Play the computer</string>
+    <string name="point_n">Point %1$d</string>
+    <string name="checker_info">%1$s, %2$d</string>
+    <string name="rolled">%1$d and %2$d</string>
+    <string name="move_from_to">%1$s to %2$s</string>
+    <plurals name="pip_count">
+        <item quantity="one">%1$d pip</item>
+        <item quantity="other">%1$d pips</item>
+    </plurals>
+    <string name="game_history">My games</string>
+    <string name="unfinished">In progress</string>
+    <string name="off_count">%1$d off</string>
+    <string name="no_saved_games">No games yet</string>
+    <string name="game_error">Couldn’t open this game.</string>
+</resources>
