@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "terms": {
+    "game_term_bar": "bar",
+    "game_term_bear_off": "Bear off",
+    "game_term_choose_destination": "Choose destination",
+    "game_term_choose_intermediate": "Choose where to land in between",
+    "game_term_computer": "Computer",
+    "game_term_computer_moving": "Computer is moving…",
+    "game_term_computer_thinking": "Computer is thinking…",
+    "game_term_done": "Done",
+    "game_term_double_game_result": "Double game · 2 points",
+    "game_term_draw": "Draw",
+    "game_term_fevga": "Fevga",
+    "game_term_game_over": "Game over",
+    "game_term_new_game": "New game",
+    "game_term_no_move": "No move",
+    "game_term_only_move": "Only move available",
+    "game_term_opening_roll": "Opening roll",
+    "game_term_pick_checker": "Pick a checker",
+    "game_term_plakoto": "Plakoto",
+    "game_term_play_again": "Play Again",
+    "game_term_portes": "Portes",
+    "game_term_red": "Red",
+    "game_term_rolling": "Rolling…",
+    "game_term_single_game_result": "Single game · 1 point",
+    "game_term_undo": "Undo",
+    "game_term_white": "White",
+    "game_term_you_lost": "You lost",
+    "game_term_you_win": "You win",
+    "game_term_your_turn": "Your turn"
+  }
+}

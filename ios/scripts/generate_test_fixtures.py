@@ -477,6 +477,7 @@ def main_variant(variant, out_path=None, with_model=True):
 
     fixtures_dir = os.path.join(ROOT, "ios", "TavliEngine", "Tests", "TavliEngineTests", "Fixtures")
     out = {
+        "schema_version": 1,
         "variant": variant,
         "config": {"board_size": config.get_board_size(),
                    "pieces_per_player": config.get_pieces_per_player(),
