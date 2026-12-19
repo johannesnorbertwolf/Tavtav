@@ -77,6 +77,49 @@ engine work routinely delays one platform. Record concrete failures and costs
 before reconsidering a shared core. Android libraries, module boundaries,
 launch scope, device coverage and release criteria remain open.
 
+## ADR-0002 · Let the Kotlin engine own unfinished turns
+
+**Accepted · 19 December 2026 · Android kickoff [#370](https://github.com/johannesnorbertwolf/Tavtav/issues/370)**
+
+### Context
+
+For a Portes roll of 2–3, a player can move 8→10 and then refill 8 from 5.
+Between those gestures, play, a drill and an opponent's preview all need to
+agree on the intermediate board and the legal continuation. A screen can be
+recreated while the player is still thinking.
+
+### Decision
+
+- Keep rules and turn state in a plain Kotlin engine module. Each independent
+  game, drill attempt or preview has its own session. For Portes, `PortesTurn`
+  owns the staged steps, position, remaining dice choices and gesture history.
+- Apply each gesture atomically. Undo reverses the last accepted gesture,
+  including any intermediate hits. Rejecting a gesture leaves the turn intact.
+  Keep ambiguous die assignments until the player's next step resolves them.
+- A screen's Android ViewModel holds or connects to the session, orders actions
+  and publishes a read-only snapshot. It coordinates saves, network messages
+  and background work. It keeps no second mutable copy of the position.
+- Compose displays the snapshot and owns transient visuals such as a checker
+  following a finger. A cancelled drag cannot consume a die. The engine can
+  replay a recorded move without any Android UI.
+
+### Alternatives and consequences
+
+Putting the unfinished turn directly in the ViewModel would simplify the
+first screen and retain it across rotation. It would also require each new
+consumer to depend on that screen's coordination logic or extract the same
+behavior later. A standalone session costs an extra boundary and requires
+the app to manage its lifetime explicitly. It lets us exercise real gestures,
+undo and replay from a JVM test and reuse the behavior across screens.
+
+After 8→10, a newly attached view must see the checker on 10, the remaining 3
+and 5→8 as a legal step. Undo must restore the starting board and both dice.
+These are in-memory guarantees. ADR-0005 will decide what to save if the OS
+terminates the process. ADR-0006 will cover conflicts with online updates.
+
+Revisit if multiple consumers need incompatible turn semantics or maintaining
+the session requires duplicating the rules in Android code.
+
 ---
 
 ## Earlier decisions

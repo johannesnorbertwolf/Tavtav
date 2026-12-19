@@ -2,7 +2,8 @@
 
 **Delivery plan agreed · 18 December 2026 · [Kickoff #370](https://github.com/johannesnorbertwolf/Tavtav/issues/370) · [Delivery tracker #371](https://github.com/johannesnorbertwolf/Tavtav/issues/371)**
 
-ADR-0001 settles the choice of independent Swift and Kotlin apps. The five
+ADR-0001 settles the choice of independent Swift and Kotlin apps. ADR-0002
+places turn state and undo in the Kotlin engine. The five
 outcomes, Portes first, and the division of responsibilities are agreed.
 Technical proposals below remain open until discussed and recorded.
 
@@ -13,7 +14,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0002 | Who owns the board, unfinished turn and undo? Where do we separate Kotlin rules, application state and Compose? |
 | 0003 | How will each model run offline? Which Android runtime, export format and measurements will guide the choice? |
 | 0004 | How do we version common examples, model inputs, vocabulary and translations, and catch differences in CI? |
 | 0005 | How much of a turn survives process death? How do we recover history, analysis and drills across upgrades? |
@@ -22,24 +22,7 @@ conditions for revisiting it. The numbers below reserve topics only.
 | 0008 | Which OS versions, screen sizes and real devices will we test, and what performance is acceptable? |
 | 0009 | What must be ready for Google Play? What would stop a release? |
 
-### First discussion · A move interrupted
-
-In the Portes regression in `RouteChoiceTests.swift`, White rolls 2–3 and
-moves 8→10. Now 5→8 must be available. If the screen is recreated, who knows
-where the checker is, which die remains and what Undo should do?
-
-Propose one plain Kotlin object that owns the turn. It accepts a player action
-and returns the board, dice and legal targets together. Compose owns the
-floating checker while a finger moves. An Android ViewModel can hold the
-session and coordinate work without keeping a second mutable board.
-An alternative is to put the turn directly in the ViewModel. That is simpler
-for one screen but ties replay, drills and tests to screen lifecycle decisions.
-
-Keep durability as a separate question for ADR-0005. The iOS snapshot saves
-committed history and the roll. Restoring a staged move as well would require
-saving ordered gestures, validating them on restore and handling old drafts.
-
-## What we should decide together before coding
+## Remaining joint decisions
 
 | Decision | My recommendation | What it costs or rules out |
 | --- | --- | --- |
@@ -48,8 +31,9 @@ saving ordered gestures, validating them on restore and handling old drafts.
 | Devices and quality | Cover a modest physical Android phone, a tablet layout and a real iPhone–Android match. | Agree on minimum Android version, available hardware and acceptable response time, memory and battery use. An emulator alone cannot establish those budgets. |
 | Releases | Let each store ship fixes independently. Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
 
-Keep the kickoff open until we record these decisions and agree on a start.
-If a choice needs measurements, agree on the experiment and the fallback first.
+Work on the agreed parts of #372 has started. Keep the kickoff open until
+the remaining decisions are recorded. Bring each new architectural choice
+back for discussion before committing to it.
 
 ## One owner, a small number of tickets
 
