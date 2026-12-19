@@ -1,14 +1,32 @@
 # Android · Portes engine
 
-This is the Kotlin engine for #372. The Android screen, persistence and
-device build are still open.
+This is the Kotlin engine for #372 and offline game recovery for #373.
+The playable Android screen and its device checks are still open.
 
 Under ADR-0002, each game, preview and drill owns an independent Kotlin
 `PortesTurn`. A single coordinator serializes gestures and Undo. Call
 `snapshot()` on attachment and after each accepted action to get the board,
 roll, legal steps, remaining dice choices and undo availability together.
 The snapshot is for display. It does not carry the full gesture history
-needed for restoring a terminated process.
+needed to undo an unfinished turn.
+
+## Recovery and game history
+
+Under ADR-0005, run `PortesGame` on a single worker, using `PortesFiles` in
+the app's private files directory. Start with the chosen starter and computer
+side (null for two people). A game gets a UUID and timestamp. Save the roll
+before showing it. A failed write keeps the pending draw in memory for retry.
+Only a completed turn can be confirmed. A pass has no steps. A confirmed
+turn and its result replace the pending dice together.
+
+Version 1 stores the game metadata, completed rolls with ordered step pairs,
+optional pending dice, winner and points. Each save syncs a temporary file
+and renames it over the previous JSON in the same directory. To resume,
+replay each confirmed turn through the interactive engine, verify the score
+and then start the unfinished roll afresh. A screen that reattaches to the
+running session still sees the staged steps. After process death they are
+gone. History lists valid games newest first and leaves unsupported or damaged
+files alone. Series, handicap settings, analysis and drill records come later.
 
 ## Offline opponent
 
@@ -23,7 +41,8 @@ for a pass or finished game. Apply its steps to the turn in order.
 For a nonterminal position after a play, encode the opponent on roll,
 apply the three ReLU layers and sigmoid output, and subtract the value
 from one. A terminal win scores 0.75 for one point or 1.0 for two. This
-is one-ply search. Device validation is still required. The optional
+is one-ply search. The Android 15 emulator passed the parity checks.
+Physical device validation is still required. The optional
 LiteRT experiment is in the backlog under #379.
 
 ## Run locally
