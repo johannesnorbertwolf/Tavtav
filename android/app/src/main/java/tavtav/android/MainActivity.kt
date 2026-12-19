@@ -1,6 +1,10 @@
 package tavtav.android
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.activity.viewModels
+import tavtav.android.auth.AccountViewModel
+import tavtav.android.auth.AccountSheet
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -38,9 +42,20 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity : ComponentActivity() {
+    private val accounts: AccountViewModel by viewModels()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        accounts.receive(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent.action == Intent.ACTION_VIEW) {
+            accounts.receive(intent)
+            intent.data = null
+        }
         setContent {
             val scheme = if (isSystemInDarkTheme()) darkColorScheme(
                 background = Color(0xFF211710), surface = Color(0xFF2D2017),
@@ -55,7 +70,8 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onSurface) {
-                    GameScreen(viewModel())
+                    GameScreen(viewModel(), if (BuildConfig.DEBUG) accounts::open else null)
+                    if (BuildConfig.DEBUG && accounts.visible) AccountSheet(accounts)
                 }
             }
         }
@@ -64,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GameScreen(vm: GameViewModel) {
+internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null) {
     val state = vm.state
     var menu by rememberSaveable { mutableStateOf(false) }
     var games by rememberSaveable { mutableStateOf(false) }
@@ -122,6 +138,11 @@ internal fun GameScreen(vm: GameViewModel) {
                     vm.loadHistory()
                     games = true
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.game_history)) }
+                if (openAccount != null) {
+                    TextButton(onClick = { menu = false; openAccount() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.online_account))
+                    }
+                }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().toggleable(vm.bearButton, role = Role.Switch,
                     onValueChange = vm::changeBearButton).padding(vertical = 12.dp),

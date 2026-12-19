@@ -81,7 +81,7 @@ export function appleConfig(): ProviderConfig {
   return { provider: "apple", jwksUrl: APPLE_JWKS_URL, issuers: APPLE_ISSUERS, audiences: [APPLE_BUNDLE_ID] };
 }
 
-/** Google's audiences: the iOS OAuth client id(s), comma separated in `GOOGLE_CLIENT_IDS`. */
+/** Google's audiences: the iOS OAuth and Android web client IDs, comma separated in `GOOGLE_CLIENT_IDS`. */
 export function googleConfig(env: Env): ProviderConfig {
   const audiences = (env.GOOGLE_CLIENT_IDS ?? "")
     .split(",")

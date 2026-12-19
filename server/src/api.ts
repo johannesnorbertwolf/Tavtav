@@ -188,8 +188,17 @@ export const AppleSignInRequest = object({
 });
 export type AppleSignInRequest = Infer<typeof AppleSignInRequest>;
 
+/** Android opens Apple's authorize URL in a browser. Raw nonce stays in the app. */
+export const AppleBrowserStart = object({ nonceHash: str({ pattern: /^[a-f0-9]{64}$/ }) });
+const OpaqueKey = str({ pattern: /^[A-Za-z0-9_-]{43}$/ });
+export const AppleBrowserFinish = object({
+  state: OpaqueKey,
+  ticket: OpaqueKey,
+  nonce: str({ min: 16, max: 128 }),
+});
+
 export const GoogleSignInRequest = object({
-  /** The id_token from Google's token endpoint (app-side PKCE code exchange). */
+  /** The id_token from Google (iOS PKCE or Android Credential Manager). */
   idToken: str({ min: 1, max: 8192 }),
   nonce: str({ min: 16, max: 128 }),
 });

@@ -133,14 +133,21 @@ async function findOrCreate(
   return { accountID, isNew: true };
 }
 
-async function signIn(
+export async function signIn(
   rc: RouteContext,
   provider: Provider,
   subject: string,
   displayName: string | undefined,
+  webGrant?: { clientId: string; refreshToken: string },
 ): Promise<Response> {
   const now = identityDeps.now();
   const { accountID, isNew } = await findOrCreate(rc.env, provider, subject, displayName, now);
+  if (webGrant) {
+    await rc.env.DB.prepare(
+      "INSERT INTO apple_web_grants (account_id, client_id, refresh_token) VALUES (?, ?, ?) " +
+      "ON CONFLICT(account_id) DO UPDATE SET client_id=excluded.client_id, refresh_token=excluded.refresh_token",
+    ).bind(accountID, webGrant.clientId, webGrant.refreshToken).run();
+  }
   const tokens = await createSession(rc.env, accountID, now);
   const account = await loadAccount(rc.env, accountID);
   if (!account) throw new HttpError("internal", "Account vanished during sign-in.");
@@ -252,15 +259,22 @@ export async function deleteAccount(rc: RouteContext): Promise<Response> {
   )
     .bind(auth.accountID)
     .all<{ token: string }>();
+  const webGrant = await rc.env.DB.prepare(
+    "SELECT client_id, refresh_token FROM apple_web_grants WHERE account_id = ?",
+  ).bind(auth.accountID).first<{ client_id: string; refresh_token: string }>();
   await runAccountDeletionHooks(rc.env, auth.accountID, log);
   await rc.env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(auth.accountID).run();
-  log.info("account.deleted", { appleTokens: apple.length });
+  log.info("account.deleted", { appleTokens: apple.length + (webGrant ? 1 : 0) });
+  if (webGrant) {
+    rc.ctx.waitUntil(revokeAppleTokens(rc.env, log, [webGrant.refresh_token], webGrant.client_id));
+  }
   rc.ctx.waitUntil(revokeAppleTokens(rc.env, log, apple.map((r) => r.token)));
   return new Response(null, { status: 204 });
 }
 
-/** Hourly cron: drop sessions past their refresh expiry. */
+/** Hourly cron: drop expired Apple browser handoffs and sessions past their refresh expiry. */
 export async function pruneSessions(env: Env, now: number): Promise<number> {
+  await env.DB.prepare("DELETE FROM apple_signin_attempts WHERE expires_at <= ?").bind(now).run();
   const res = await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now).run();
   return res.meta.changes;
 }

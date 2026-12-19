@@ -1,4 +1,4 @@
-# Android · Offline Portes
+# Android · Portes and staging accounts
 
 The first playable build (#373) runs a single game against the offline Portes
 model. You play White. Roll for the start, then the starter gets a fresh roll.
@@ -8,9 +8,38 @@ Use Done to confirm the final checker as well. The overflow menu opens My
 games, starts a new game and enables an optional round bear-off button.
 
 The app targets API 36 with a minimum of Android 8.0 (API 26). The debug
-package is `dev.tavtav.android.debug`. It needs no network permissions.
+package is `dev.tavtav.android.debug`. Only the debug build requests network access.
 This build covers one computer strength. Online play, the remaining variants,
 analysis and the full settings screen are outside this first milestone.
+
+## Staging accounts
+
+The debug game menu opens Online account. The offline game and its saves
+never require a connection. An ordinary local build has no Google web
+client ID. The sign-in screen explains when a provider is unconfigured.
+Use a test account on staging. Production accounts and ratings are separate.
+
+- For Google, register the Android package and signing certificate with
+  the project that owns the existing iOS client. Supply the web client ID
+  through the Gradle property `TAVTAV_GOOGLE_WEB_CLIENT_ID`. Add the same
+  audience to the server's allowed Google IDs. This is a public client ID.
+  Keep private provider keys off devices and out of Gradle.
+- For Apple, configure the staging web service on the server. An external
+  browser visits Apple's authorization page. The debug activity accepts
+  `dev.tavtav.android.debug://apple-return` with a state and one-use ticket.
+  The original nonce is required for redemption. Use the same provider as
+  on iPhone to reopen the same account within an environment.
+- `AccountViewModel` serializes operations and coordinates the localized
+  `AccountSheet`. `GoogleIdentity` uses Android Credential Manager.
+  `Accounts` in AccountApi.kt validates browser state, saves the server
+  session and rotates the refresh token before access expires. `SessionVault`
+  stores separate encrypted records for the session and pending Apple
+  handoff under noBackupFilesDir with keys in Android Keystore.
+- `./gradlew :app:testDebugUnitTest` uses the real shared server session
+  fixture. Device tests exercise a simulated Apple return, name setup,
+  sign-out and key loss. Verify both real providers on staging before
+  enabling the release build. The current Android preview version 0.1
+  still needs a compatible minimum version policy on the server.
 
 ## Screen and actions
 

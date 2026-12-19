@@ -18,6 +18,8 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("androidx.*")
                 includeGroup("com.google.android.material")
+                includeGroup("com.google.android.gms")
+                includeGroup("com.google.android.libraries.identity.googleid")
             }
         }
         mavenCentral()
