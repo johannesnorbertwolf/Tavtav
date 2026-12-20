@@ -217,7 +217,8 @@ describe("turns, revisions, server rolls", () => {
     await fails(await call("POST", `/v1/matches/${id}/roll`, { gameIndex: 0, plyIndex: 3 }, a.token), 400, "bad_request", "plyIndex");
 
     // Wrong dice, a ply without a roll: refused.
-    const wrong: [number, number] = [r0.die1 === 6 ? 5 : 6, r0.die2 === 6 ? 5 : 6];
+    // Change only one die. Changing both could turn 5–6 into the same valid roll, 6–5.
+    const wrong: [number, number] = [r0.die1 === 6 ? 5 : 6, r0.die2];
     await fails(await write(a, id, "end-turn", 1, payload([[wrong]])), 400, "bad_request", "data");
     await fails(await write(a, id, "end-turn", 1, payload([[[r0.die1, r0.die2], [1, 1]]])), 400, "bad_request", "data");
 
