@@ -3,7 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val googleWebClientId = providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID").orElse("")
+// Public audience for Android debug builds. No OAuth client secret belongs in the APK.
+val stagingWebClientId = providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID")
+    .orElse("937853478519-tudpbepdoebre455ura3m6j1erpb8nft.apps.googleusercontent.com")
 
 android {
     namespace = "tavtav.android"
@@ -16,15 +18,15 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val escapedClientId = googleWebClientId.get()
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedClientId\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            val audience = stagingWebClientId.get()
+            require(audience.isEmpty() || audience.matches(Regex("[a-zA-Z0-9-]+[.]apps[.]googleusercontent[.]com")))
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$audience\"")
+        }
     }
     buildFeatures {
         compose = true

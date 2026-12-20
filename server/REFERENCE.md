@@ -950,13 +950,23 @@ listed in `src/secrets.d.ts`; `npx wrangler secret list --env …`). Local dev: 
 | `CF_ACCOUNT_ID` | usage check | the account id |
 | `ALERT_WEBHOOK_URL` | usage alert | e.g. `https://ntfy.sh/<long-random-topic>` (free, phone app) or a Slack/Discord webhook |
 | `SESSION_KEY` | #285 sessions | **required** in staging/production (sign-in answers 503 without it). `openssl rand -base64 48`; one per environment. Rotating it signs every access token out (refresh tokens keep working, so apps refresh transparently) |
-| `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | #285 Apple revocation | optional; the Sign in with Apple key (see "Accounts setup"); `APPLE_PRIVATE_KEY` = the `.p8` file's whole text (`npx wrangler secret put APPLE_PRIVATE_KEY --env production < AuthKey_XXXX.p8`) |
-| `APPLE_SERVICE_ID` / `APPLE_RETURN_URL` | #374 browser sign-in | Configure per environment alongside all three Apple key settings. Use a Services ID associated with the existing primary iOS app and the exact HTTPS URL ending in `/auth/apple/return`. Leave unset to disable browser sign-in without changing native sign-in. |
+| `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | #285 Apple revocation and #374 browser login | required for browser login. Use the Sign in with Apple key (see "Accounts setup"); `APPLE_PRIVATE_KEY` = the `.p8` file's whole text (`npx wrangler secret put APPLE_PRIVATE_KEY --env production < AuthKey_XXXX.p8`) |
 | `APNS_KEY_ID` / `APNS_PRIVATE_KEY` | #287 push | optional (pushes are skipped and logged without them); the APNs auth key id + the `.p8` file's whole text. Copied from the **GitHub repository secrets** of the same names by the `server-secrets` workflow — see "Push + universal links setup". The team id is the var `APNS_TEAM_ID` (`8XRKL83C4V`, in `wrangler.jsonc`) |
 
 Non-secret config lives in `wrangler.jsonc` `vars` (per environment): `GOOGLE_CLIENT_IDS` (#285)
-= the iOS OAuth and Android web client IDs, comma separated;
-`APNS_TEAM_ID` (#287) = `8XRKL83C4V`.
+contains allowed audiences separated by commas. Staging accepts the iOS client and
+the Google web client for Android. The Android OAuth client binds the package to
+its signing certificate in Google Cloud. Only the web client ID is needed as
+an additional audience. Production still accepts just the iOS client.
+`APNS_TEAM_ID` (#287) is `8XRKL83C4V`.
+
+Staging also sets two public Apple browser values (#374). `APPLE_SERVICE_ID`
+is `com.plakoto.TavliApp.android.staging`, grouped under the primary App ID
+`com.plakoto.TavliApp`. `APPLE_RETURN_URL` must match both the Worker origin
+and the Apple registration exactly, including the path `/auth/apple/return`.
+The start route returns 503 without the three signing secrets above.
+Production leaves both browser values unset. Native iOS continues to use
+its bundle ID for Apple sign-in.
 
 ### Accounts setup (the user, once, #285)
 

@@ -15,15 +15,19 @@ analysis and the full settings screen are outside this first milestone.
 ## Staging accounts
 
 The debug game menu opens Online account. The offline game and its saves
-never require a connection. An ordinary local build has no Google web
-client ID. The sign-in screen explains when a provider is unconfigured.
+never require a connection. The debug build includes the staging Google
+web client ID. Release builds leave it blank. The sign-in screen explains
+when a provider is unconfigured.
 Use a test account on staging. Production accounts and ratings are separate.
 
-- For Google, register the Android package and signing certificate with
-  the project that owns the existing iOS client. Supply the web client ID
-  through the Gradle property `TAVTAV_GOOGLE_WEB_CLIENT_ID`. Add the same
-  audience to the server's allowed Google IDs. This is a public client ID.
-  Keep private provider keys off devices and out of Gradle.
+- Google Auth Platform lists the debug package and this development
+  Mac's signing certificate under Tavtav Android staging. On another
+  machine, run `./gradlew :app:signingReport` and register the debug SHA-1
+  with the same package in the Tavtav project. The Android registration
+  identifies the caller. Credential Manager uses the public **web** client
+  ID from Tavtav staging server for Android as the audience. The staging
+  Worker accepts that ID alongside iOS. Override the debug audience via
+  `TAVTAV_GOOGLE_WEB_CLIENT_ID` for tests. Keep private keys out of Gradle.
 - For Apple, configure the staging web service on the server. An external
   browser visits Apple's authorization page. The debug activity accepts
   `dev.tavtav.android.debug://apple-return` with a state and one-use ticket.
