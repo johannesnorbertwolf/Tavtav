@@ -968,6 +968,19 @@ The start route returns 503 without the three signing secrets above.
 Production leaves both browser values unset. Native iOS continues to use
 its bundle ID for Apple sign-in.
 
+To provision the staging signing key, run the manual `server-secrets`
+workflow with `environment=staging`, `rotate_session_key=false` and
+`apple_sign_in=check` first. The check reads secret names only and stops
+if any of the three Apple values already exist. Store `APPLE_KEY_ID`
+and the complete `.p8` text under `APPLE_PRIVATE_KEY` as GitHub Actions
+**staging environment** secrets. Use `gh secret set APPLE_PRIVATE_KEY
+--env staging < /path/to/AuthKey_KEYID.p8` outside the repository.
+Run again with `apple_sign_in=install` to validate the key and add all
+three values, including the public team ID, in one Worker version.
+Both Apple modes skip session and push setup. The default `skip` runs
+the normal session and push setup. Verify the browser round trip and a
+returning account on staging. Key rotation requires a separate plan.
+
 ### Accounts setup (the user, once, #285)
 
 1. **Sign in with Apple capability**: Xcode → TavliApp target → Signing & Capabilities shows
