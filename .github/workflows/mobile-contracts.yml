@@ -7,6 +7,7 @@ on:
       - "shared/**"
       - "android/**"
       - "server/fixtures/auth-session.json"
+      - "server/wrangler.jsonc"
       - "server/fixtures/match-snapshot*.json"
       - "ios/TavliApp/TavliApp/Localizable.xcstrings"
       - "ios/TavliEngine/**"
@@ -37,7 +38,7 @@ jobs:
           java-version: "21"
       - name: Build the Android app and device tests
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug
   compare:
     runs-on: macos-latest
     timeout-minutes: 20

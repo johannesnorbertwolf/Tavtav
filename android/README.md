@@ -39,8 +39,11 @@ Use a test account on staging. Production accounts and ratings are separate.
   session and rotates the refresh token before access expires. `SessionVault`
   stores separate encrypted records for the session and pending Apple
   handoff under noBackupFilesDir with keys in Android Keystore.
-- `./gradlew :app:testDebugUnitTest` uses the real shared server session
-  fixture. Device tests exercise a simulated Apple return, name setup,
+- `./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest` runs both
+  variants against the shared session fixture. The tests check the Apple
+  callback, the default debug Google audience against the staging Worker
+  and the absence of that audience from release and production.
+  Device tests exercise a simulated Apple return, name setup,
   sign-out and key loss. Verify both real providers on staging before
   enabling the release build. Send `X-Tavtav-Client: android/0.1 (1)` for the
   preview build. Staging treats 0.1 as 0.1.0 and checks Android and iOS

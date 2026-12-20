@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -38,6 +40,11 @@ android {
     }
 }
 
+// Exercise the real release BuildConfig alongside debug in the provider tests.
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    it.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
+}
+
 dependencies {
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.03.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
@@ -59,9 +66,13 @@ dependencies {
     implementation("com.google.code.gson:gson:2.13.2")
 }
 
-// Feed the same auth fixture to both mobile clients. Keep it out of the APK.
+// Check the auth fixture and public Worker configuration without packaging either.
 tasks.withType<Test>().configureEach {
-    val session = rootDir.parentFile.resolve("server/fixtures/auth-session.json")
-    inputs.file(session)
+    val server = rootDir.parentFile.resolve("server")
+    val session = server.resolve("fixtures/auth-session.json")
+    val config = server.resolve("wrangler.jsonc")
+    inputs.files(session, config)
     systemProperty("authFixture", session.absolutePath)
+    systemProperty("workerConfig", config.absolutePath)
+    systemProperty("overrideAudience", providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID").isPresent)
 }
