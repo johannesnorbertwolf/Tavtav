@@ -1,9 +1,13 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val googleWebClientId = providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID").orElse("")
+// Public audience for Android debug builds. No OAuth client secret belongs in the APK.
+val stagingWebClientId = providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID")
+    .orElse("937853478519-tudpbepdoebre455ura3m6j1erpb8nft.apps.googleusercontent.com")
 
 android {
     namespace = "tavtav.android"
@@ -16,15 +20,15 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val escapedClientId = googleWebClientId.get()
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedClientId\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            val audience = stagingWebClientId.get()
+            require(audience.isEmpty() || audience.matches(Regex("[a-zA-Z0-9-]+[.]apps[.]googleusercontent[.]com")))
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$audience\"")
+        }
     }
     buildFeatures {
         compose = true
@@ -34,6 +38,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// Exercise the real release BuildConfig alongside debug in the provider tests.
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    it.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
 }
 
 dependencies {
@@ -57,9 +66,13 @@ dependencies {
     implementation("com.google.code.gson:gson:2.13.2")
 }
 
-// Feed the same auth fixture to both mobile clients. Keep it out of the APK.
+// Check the auth fixture and public Worker configuration without packaging either.
 tasks.withType<Test>().configureEach {
-    val session = rootDir.parentFile.resolve("server/fixtures/auth-session.json")
-    inputs.file(session)
+    val server = rootDir.parentFile.resolve("server")
+    val session = server.resolve("fixtures/auth-session.json")
+    val config = server.resolve("wrangler.jsonc")
+    inputs.files(session, config)
     systemProperty("authFixture", session.absolutePath)
+    systemProperty("workerConfig", config.absolutePath)
+    systemProperty("overrideAudience", providers.gradleProperty("TAVTAV_GOOGLE_WEB_CLIENT_ID").isPresent)
 }
