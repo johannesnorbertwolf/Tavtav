@@ -116,6 +116,10 @@ class OnlinePortes(val playerId: String) {
     fun gestures(): Map<Int, Map<Int, List<List<Step>>>> =
         if (myTurn) state.turn?.gestures().orEmpty() else emptyMap()
 
+    /** Read-only outlines for the opponent's live hand, never local gestures. */
+    fun remoteTargets(): Map<Int, Set<Int>> =
+        if (myTurn) emptyMap() else state.turn?.gestures().orEmpty().mapValues { it.value.keys }
+
     fun playGesture(steps: List<Step>) {
         val active = checkNotNull(state.turn.takeIf { myTurn }) { "No local roll to play" }
         active.playGesture(steps)

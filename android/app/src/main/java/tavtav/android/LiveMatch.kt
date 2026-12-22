@@ -241,7 +241,8 @@ internal class LiveMatch(
         val board = GameUi(position = game.position, side = game.mover, turn = turn,
             dice = turn?.let { Roll(it.die1, it.die2) }, opening = false,
             busy = submitting || uncertain, tumbling = tumbling, selected = selected,
-            routes = routes, choices = if (selected == null) emptyList() else previous.choices,
+            routes = routes, remoteTargets = game.remoteTargets(),
+            choices = if (selected == null) emptyList() else previous.choices,
             lastHop = hop ?: previous?.lastHop, localSide = game.local,
             mayRoll = game.canRoll && game.snapshot.takeback?.state != "incoming")
         state = MatchUi(board, game.snapshot, game.payload, game.myTurn, game.canResign,

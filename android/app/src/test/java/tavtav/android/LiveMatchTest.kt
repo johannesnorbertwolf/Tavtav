@@ -61,6 +61,7 @@ class LiveMatchTest {
             api.hand("1")
             until { match.remoteHand != null }
             assertEquals(1, match.remoteHand?.slot)
+            assertTrue(match.state!!.board.remoteTargets.getValue(1).containsAll(listOf(4, 5)))
             api.hand("null")
             until { match.remoteHand == null }
             assertEquals(start, match.state!!.board.position)

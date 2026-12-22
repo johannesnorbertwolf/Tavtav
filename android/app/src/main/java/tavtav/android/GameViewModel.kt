@@ -25,6 +25,7 @@ internal data class GameUi(
     val busy: Boolean = false,
     val selected: Int? = null,
     val routes: Map<Int, Map<Int, List<List<Step>>>> = emptyMap(),
+    val remoteTargets: Map<Int, Set<Int>> = emptyMap(),
     val choices: List<List<Step>> = emptyList(),
     val lastHop: Step? = null,
     val error: Int? = null,

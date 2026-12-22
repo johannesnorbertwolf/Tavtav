@@ -82,12 +82,7 @@ private data class BoardSlot(val index: Int, val kind: SlotKind) {
         get() = when (kind) {
             SlotKind.Bar -> MID
             SlotKind.Tray -> SIDE - CHECKER_RADIUS - 1f
-            SlotKind.Point -> when (index) {
-                in 1..6 -> TRAY_X - (index - 0.5f) * POINT_WIDTH
-                in 7..12 -> MID - BAR_WIDTH / 2f - (index - 6.5f) * POINT_WIDTH
-                in 13..18 -> FRAME + (index - 12.5f) * POINT_WIDTH
-                else -> MID + BAR_WIDTH / 2f + (index - 18.5f) * POINT_WIDTH
-            }
+            SlotKind.Point -> pointCenterX(index)
         }
 
     val lane: Rect
@@ -330,8 +325,8 @@ internal fun Board(
                 if (state.boardInteractive) {
                     drawTargetMarkers(state, held?.source, dark)
                 } else if (remoteSource != null && !remoteHand.dropped) {
-                    for (index in state.routes[remoteSource.index]?.keys.orEmpty()) {
-                        drawTarget(targetSlot(index), amber, 0.13f)
+                    for (index in state.remoteTargets[remoteSource.index].orEmpty()) {
+                        drawTarget(targetSlot(index), amber)
                     }
                 }
                 val progress = hopProgress.value
@@ -451,11 +446,12 @@ private fun DrawScope.drawTargetMarkers(state: GameUi, lifted: Int?, dark: Boole
     if (state.tumbling) return
     if (state.ambiguous.isNotEmpty()) {
         val blue = if (dark) Color(0xFF4A9BF0) else Color(0xFF2F7FD1)
-        for (index in state.ambiguous) drawTarget(targetSlot(index), blue, 0.23f)
+        state.choices.first().lastOrNull()?.let { drawTarget(targetSlot(it.to), amber) }
+        for (index in state.ambiguous) drawTarget(targetSlot(index), blue)
         return
     }
     val targets = if (lifted == null) state.targets else state.routes[lifted]?.keys.orEmpty()
-    for (index in targets) drawTarget(targetSlot(index), amber, 0.13f)
+    for (index in targets) drawTarget(targetSlot(index), amber)
 }
 
 private fun DrawScope.drawSourceMarkers(state: GameUi, lifted: Int?) {
@@ -477,12 +473,17 @@ private fun DrawScope.drawSourceRing(center: Offset, picked: Boolean) {
     )
 }
 
-private fun DrawScope.drawTarget(slot: BoardSlot, color: Color, alpha: Float) {
+private fun DrawScope.drawTarget(slot: BoardSlot, color: Color) {
+    if (slot.kind == SlotKind.Point) {
+        drawPointFrame(slot.index, color)
+        return
+    }
+    // The bear-off tray is a rectangular rail, not a playing point.
     val lane = slot.lane
     val inset = Offset(lane.left + 3f, lane.top + 3f)
     val bounds = Size(lane.width - 6f, lane.height - 6f)
-    drawRoundRect(color, inset, bounds, CornerRadius(8f), alpha = alpha)
-    drawRoundRect(color, inset, bounds, CornerRadius(8f), alpha = alpha + 0.32f, style = Stroke(2.5f))
+    drawRoundRect(color, inset, bounds, CornerRadius(8f), alpha = 0.13f)
+    drawRoundRect(color, inset, bounds, CornerRadius(8f), alpha = 0.45f, style = Stroke(2.5f))
 }
 
 private fun DrawScope.drawBoardDice(state: GameUi, tumbleMillis: Float) {
