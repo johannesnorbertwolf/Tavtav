@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_play">Online spelen</string>
+    <string name="live_back">Terug naar online partijen</string>
+    <string name="live_wait">Wachten op %1$s</string>
+    <string name="live_other">Tegenstander</string>
+    <string name="live_loading">Partij openen…</string>
+    <string name="live_offline">Opnieuw verbinden…</string>
+    <string name="live_failed">De partij kon niet worden bijgewerkt. Probeer het opnieuw.</string>
+    <string name="live_changed">De partij is gewijzigd. Het bord is bijgewerkt.</string>
+    <string name="live_expired">Opnieuw inloggen</string>
+    <string name="live_ended">Match afgelopen</string>
+    <string name="live_not_played">Geen resultaat</string>
+    <string name="live_timeout">Tijd is om</string>
+    <string name="live_score">Partij %1$d · %2$d–%3$d</string>
+    <string name="live_resign">Opgeven</string>
+    <string name="live_resign_title">Deze partij opgeven?</string>
+    <string name="live_resign_body">Je tegenstander krijgt één punt. Als de match doorgaat, speel je de volgende partij.</string>
+    <string name="live_takeback">Beurt terugvragen</string>
+    <string name="live_asked">Verzoek verstuurd</string>
+    <string name="live_declined">Verzoek afgewezen</string>
+    <string name="live_incoming">Mag %1$s de vorige beurt opnieuw spelen?</string>
+    <string name="live_yes">Toestaan</string>
+    <string name="live_no">Weigeren</string>
+    <string name="live_weight">Gewogen dobbelstenen</string>
+    <string name="live_fair">Eerlijke dobbelstenen</string>
+    <string name="live_level">%1$s · Niveau %2$d</string>
+    <string name="live_apply">Toepassen</string>
+    <string name="live_you_start">Gooien om te beginnen</string>
+    <string name="live_rated">Rating %1$d (%2$+d)</string>
+    <string name="live_rival_roll">%1$s gooit</string>
+    <string name="live_problem">Deze match kon niet worden geopend.</string>
+    <string name="live_more">Matchopties</string>
+    <string name="live_undo_request">Vragen of je je vorige beurt opnieuw mag spelen?</string>
+    <string name="live_undo_note">Als je tegenstander akkoord gaat, speel je met dezelfde worp.</string>
+    <string name="live_ask">Vragen</string>
+    <string name="live_next">Volgende partij</string>
+    <string name="live_win_game">%1$s won partij %2$d</string>
+    <string name="live_wait_start">Wachten tot je tegenstander de partij opent.</string>
+</resources>

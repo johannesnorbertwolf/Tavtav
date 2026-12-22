@@ -35,7 +35,7 @@ import tavtav.android.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AccountSheet(vm: AccountViewModel) {
+internal fun AccountSheet(vm: AccountViewModel, play: (() -> Unit)? = null) {
     val activity = LocalActivity.current
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
@@ -154,6 +154,11 @@ internal fun AccountSheet(vm: AccountViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.auth_save_name))
+                    }
+                }
+                if (account.nameChosen && play != null) {
+                    Button(onClick = play, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.live_play))
                     }
                 }
                 TextButton(

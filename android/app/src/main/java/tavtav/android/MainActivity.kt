@@ -70,11 +70,45 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onSurface) {
-                    GameScreen(viewModel(), if (BuildConfig.DEBUG) accounts::open else null)
-                    if (BuildConfig.DEBUG && accounts.visible) AccountSheet(accounts)
+                    if (BuildConfig.DEBUG) StagingGame(accounts) else GameScreen(viewModel())
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StagingGame(accounts: AccountViewModel) {
+    val games = viewModel<OnlineGames>()
+    val offline = viewModel<GameViewModel>()
+    var lobby by rememberSaveable { mutableStateOf(false) }
+    var activeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var playerId by rememberSaveable { mutableStateOf<String?>(null) }
+    val player = accounts.account
+    val match = games.current
+    fun leaveBoard() { games.leave(); activeId = null }
+    fun signIn() { leaveBoard(); lobby = false; accounts.open() }
+    when {
+        !lobby -> GameScreen(offline, accounts::open)
+        player == null || player.id != playerId -> {
+            LaunchedEffect(playerId) {
+                if (player != null || !accounts.restoreOnline(playerId)) signIn()
+            }
+        }
+        activeId != null -> {
+            val id = checkNotNull(activeId)
+            LaunchedEffect(player.id, id) { games.open(accounts.online, player.id, id) }
+            if (match?.id == id && match.playerId == player.id) {
+                OnlineBoard(match, offline.bearButton, ::leaveBoard, ::signIn)
+            }
+        }
+        else -> OnlineLobby(accounts.online, player, onOpen = { activeId = it },
+            onExpired = ::signIn, onBack = { lobby = false })
+    }
+    if (accounts.visible) AccountSheet(accounts) {
+        playerId = accounts.account?.id
+        accounts.dismiss()
+        lobby = true
     }
 }
 
@@ -212,7 +246,7 @@ private fun Header(menu: () -> Unit) {
 }
 
 @Composable
-private fun Player(state: GameUi, side: Side) {
+internal fun Player(state: GameUi, side: Side, label: String? = null) {
     val dark = isSystemInDarkTheme()
     val own = side == Side.WHITE
     val current = !state.opening && !state.finished && state.side == side
@@ -225,7 +259,7 @@ private fun Player(state: GameUi, side: Side) {
         Canvas(Modifier.size(28.dp)) {
             scale(size.width / 60f, pivot = Offset.Zero) { drawChecker(Offset(30f, 30f), own, dark) }
         }
-        Text(stringResource(if (own) R.string.you else R.string.game_term_computer),
+        Text(label ?: stringResource(if (own) R.string.you else R.string.game_term_computer),
             Modifier.weight(1f), fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
         if (state.position.off(side) > 0) Text(stringResource(R.string.off_count, state.position.off(side)),
             style = MaterialTheme.typography.labelMedium)

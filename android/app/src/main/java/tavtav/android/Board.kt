@@ -2,6 +2,7 @@ package tavtav.android
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -136,9 +139,47 @@ private fun targetHit(point: Offset, targets: Set<Int>): Int? {
 
 private data class CheckerDrag(val source: Int, val origin: Position, val point: Offset)
 
+/** Swift BoardLayout display slot and optional White-oriented unit coordinates. */
+data class BoardHand(val slot: Int, val x: Float? = null, val y: Float? = null, val dropped: Boolean = false)
+
+private fun BoardHand.boardPoint(): Offset? {
+    val x = x?.takeIf { it.isFinite() } ?: return null
+    val y = y?.takeIf { it.isFinite() } ?: return null
+    return Offset(x.coerceIn(0f, 1f) * SIDE, y.coerceIn(0f, 1f) * SIDE)
+}
+
+private const val WHITE_BAR_SLOT = 26
+private const val BLACK_BAR_SLOT = 27
+
+/** Maps an engine move source to its Swift display slot. */
+fun handSlot(source: Int, side: Side): Int =
+    if (source != side.bar) source else if (side == Side.WHITE) WHITE_BAR_SLOT else BLACK_BAR_SLOT
+
+private fun BoardHand.sourceFor(side: Side): BoardSlot? = when (slot) {
+    in 1..24 -> sourceSlot(slot)
+    handSlot(side.bar, side) -> sourceSlot(side.bar)
+    else -> null
+}
+
+private fun dragHand(source: Int, side: Side, point: Offset, dropped: Boolean = false) =
+    BoardHand(handSlot(source, side), (point.x / SIDE).coerceIn(0f, 1f), (point.y / SIDE).coerceIn(0f, 1f), dropped)
+
+private class RemoteDragHistory {
+    var position: Position? = null
+    var source: BoardSlot? = null
+    var center: State<Offset>? = null
+}
+
+private val GameUi.boardInteractive: Boolean
+    get() = side == localSide && !busy && !finished && !tumbling
+
 private val rollArea = Rect(MID - 72f, MID - 38f, MID + 72f, MID + 38f)
 private val amber = Color(0xFFF4B400)
 
+/**
+ * [onHand] reports drag samples, a legal release before [onDragMove], and null
+ * when a drag is canceled. Tap selection follows the existing [onPoint] path.
+ */
 @Composable
 internal fun Board(
     state: GameUi,
@@ -146,11 +187,14 @@ internal fun Board(
     onDragMove: (Int, Int) -> Unit,
     onRoll: () -> Unit,
     modifier: Modifier = Modifier,
+    remoteHand: BoardHand? = null,
+    onHand: (BoardHand?) -> Unit = {},
 ) {
     val latest by rememberUpdatedState(state)
     val pointAction by rememberUpdatedState(onPoint)
     val dragAction by rememberUpdatedState(onDragMove)
     val rollAction by rememberUpdatedState(onRoll)
+    val handAction by rememberUpdatedState(onHand)
     val dark = isSystemInDarkTheme()
     var drag by remember { mutableStateOf<CheckerDrag?>(null) }
     var tumbleMillis by remember { mutableFloatStateOf(0f) }
@@ -163,46 +207,83 @@ internal fun Board(
         }
     }
     val hop = state.lastHop
+    val hopSide = hop?.let { if (it.to > it.from) Side.WHITE else Side.BLACK }
     val hopProgress = remember(hop, state.position) { Animatable(if (hop == null) 1f else 0f) }
     LaunchedEffect(hopProgress) {
         if (hop != null) hopProgress.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
+    }
+    val remoteSide = state.localSide.opponent
+    // A hand sample belongs to the position it was received for. A new hop must
+    // not lift another checker from the old source while the controller clears it.
+    val handPosition = remember(remoteHand) { state.position }
+    val remoteSource = remoteHand?.sourceFor(remoteSide)?.takeIf {
+        state.side == remoteSide && !state.finished && !state.tumbling &&
+            handPosition == state.position && it.count(state.position) > 0 &&
+            it.white(state.position) == (remoteSide == Side.WHITE)
+    }
+    val remotePoint = remoteHand?.boardPoint()
+    val remoteCenter = if (remoteSource == null) null else key(remoteSource, state.position) {
+        animateOffsetAsState(
+            targetValue = remotePoint ?: remoteSource.checkerCenter(
+                (remoteSource.count(state.position) - 1).coerceIn(0, 4),
+            ),
+            animationSpec = tween(65),
+            label = "Opponent checker",
+        )
+    }
+    val history = remember { RemoteDragHistory() }
+    val hopStart = remember(hop, state.position) {
+        if (hop != null && hopSide == remoteSide && history.position != state.position &&
+            history.source == sourceSlot(hop.from)
+        ) history.center?.value else null
+    }
+    SideEffect {
+        history.position = state.position
+        history.source = remoteSource
+        history.center = if (remotePoint == null) null else remoteCenter
     }
 
     BoxWithConstraints(modifier.aspectRatio(1f), contentAlignment = AbsoluteAlignment.TopLeft) {
         val unit = minOf(maxWidth, maxHeight) / SIDE
         Canvas(
-            Modifier.matchParentSize().pointerInput(Unit) {
+            Modifier.matchParentSize().pointerInput(state.position, state.boardInteractive, state.localSide) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val boardScale = minOf(size.width, size.height) / SIDE
                     if (boardScale <= 0f) return@awaitEachGesture
                     val start = down.position / boardScale
                     val initial = latest
-                    val source = if (initial.ambiguous.isEmpty() && !initial.tumbling) {
+                    if (!initial.boardInteractive) return@awaitEachGesture
+                    val source = if (initial.ambiguous.isEmpty()) {
                         sourceHit(start, initial.sources)
                     } else {
                         null
                     }
                     var moved = false
+                    var clearHand = false
                     try {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
                             val location = change.position / boardScale
                             val current = latest
+                            if (!current.boardInteractive || current.position != initial.position ||
+                                current.localSide != initial.localSide
+                            ) break
                             moved = moved || (change.position - down.position).getDistance() > viewConfiguration.touchSlop
                             if (!change.pressed) {
                                 val held = drag
                                 drag = null
-                                if (held != null && held.origin == current.position &&
-                                    held.source in current.sources && current.ambiguous.isEmpty() && !current.tumbling
+                                if (held != null && held.source in current.sources && current.ambiguous.isEmpty()
                                 ) {
                                     val destinations = current.routes[held.source]?.keys.orEmpty()
                                     targetHit(location, destinations)?.takeIf { it != held.source }?.let {
+                                        clearHand = false
+                                        handAction(dragHand(held.source, current.localSide, location, dropped = true))
                                         dragAction(held.source, it)
                                     }
                                     change.consume()
-                                } else if (!moved && !current.tumbling) {
+                                } else if (!moved) {
                                     val target = when {
                                         current.ambiguous.isNotEmpty() -> targetHit(location, current.ambiguous)
                                         else -> targetHit(location, current.targets) ?: sourceHit(location, current.sources)
@@ -219,9 +300,13 @@ internal fun Board(
                                 }
                                 break
                             }
-                            if (moved && source != null && current.position == initial.position &&
-                                source in current.sources && current.ambiguous.isEmpty() && !current.tumbling
+                            if (moved && source != null &&
+                                source in current.sources && current.ambiguous.isEmpty()
                             ) {
+                                if (drag?.point != location) {
+                                    clearHand = true
+                                    handAction(dragHand(source, current.localSide, location))
+                                }
                                 drag = CheckerDrag(source, current.position, location)
                                 change.consume()
                             } else if (drag != null) {
@@ -230,6 +315,7 @@ internal fun Board(
                         }
                     } finally {
                         drag = null
+                        if (clearHand) handAction(null)
                     }
                 }
             },
@@ -238,14 +324,28 @@ internal fun Board(
             if (boardScale <= 0f) return@Canvas
             scale(boardScale, pivot = Offset.Zero) {
                 drawTable(dark)
-                val held = drag?.takeIf { it.origin == state.position && it.source in state.sources }
-                drawTargetMarkers(state, held?.source, dark)
+                val held = drag?.takeIf {
+                    state.boardInteractive && it.origin == state.position && it.source in state.sources
+                }
+                if (state.boardInteractive) {
+                    drawTargetMarkers(state, held?.source, dark)
+                } else if (remoteSource != null && !remoteHand.dropped) {
+                    for (index in state.routes[remoteSource.index]?.keys.orEmpty()) {
+                        drawTarget(targetSlot(index), amber, 0.13f)
+                    }
+                }
                 val progress = hopProgress.value
                 val arrival = hop?.let { targetSlot(it.to) }
-                    ?.takeIf { progress < 1f && it.count(state.position) > 0 && !it.white(state.position) }
-                val lifted = held?.let { sourceSlot(it.source) }
+                    ?.takeIf {
+                        progress < 1f && it.count(state.position) > 0 &&
+                            it.white(state.position) == (hopSide == Side.WHITE)
+                    }
+                val localLifted = held?.let { sourceSlot(it.source) }
+                val remoteLifted = remoteSource?.takeIf { remotePoint != null }
+                val lifted = localLifted ?: remoteLifted
                 for (slot in boardSlots) {
-                    val count = slot.count(state.position) - if (slot == lifted || slot == arrival) 1 else 0
+                    val count = slot.count(state.position) -
+                        (if (slot == lifted) 1 else 0) - (if (slot == arrival) 1 else 0)
                     repeat(count.coerceIn(0, 5)) { i ->
                         drawChecker(
                             slot.checkerCenter(i), slot.white(state.position), dark,
@@ -253,20 +353,29 @@ internal fun Board(
                         )
                     }
                 }
-                drawSourceMarkers(state, held?.source)
+                if (state.boardInteractive) drawSourceMarkers(state, held?.source)
+                if (remoteSource != null && remoteLifted == null) {
+                    val top = remoteSource.checkerCenter((remoteSource.count(state.position) - 1).coerceIn(0, 4))
+                    drawSourceRing(top, picked = true)
+                }
                 drawBoardDice(state, tumbleMillis)
                 if (hop != null && arrival != null) {
                     val departure = sourceSlot(hop.from)
-                    val from = departure.checkerCenter(departure.count(state.position).coerceAtMost(4))
+                    val from = hopStart ?: departure.checkerCenter(departure.count(state.position).coerceAtMost(4))
                     val to = arrival.checkerCenter((arrival.count(state.position) - 1).coerceAtMost(4))
-                    val arc = Offset(0f, -200f * progress * (1f - progress))
-                    drawChecker(from + (to - from) * progress + arc, false, dark)
+                    val arc = if (hopStart == null) Offset(0f, -200f * progress * (1f - progress)) else Offset.Zero
+                    drawChecker(from + (to - from) * progress + arc, hopSide == Side.WHITE, dark)
                 }
-                if (held != null) drawChecker(held.point, true, dark)
+                if (held != null && localLifted != null) {
+                    drawChecker(held.point, localLifted.white(state.position), dark)
+                }
+                if (remoteLifted != null && remoteCenter != null) {
+                    drawChecker(remoteCenter.value, remoteLifted.white(state.position), dark)
+                }
             }
         }
 
-        if (!state.tumbling) {
+        if (state.boardInteractive) {
             val targets = (state.ambiguous.ifEmpty { state.targets }).map(::targetSlot)
             val sources = if (state.ambiguous.isEmpty()) state.sources.map(::sourceSlot) else emptyList()
             val actions = (targets + sources).distinct().sortedWith(compareBy({ it.lane.top }, { it.lane.left }))
@@ -357,11 +466,15 @@ private fun DrawScope.drawSourceMarkers(state: GameUi, lifted: Int?) {
         val picked = index == (lifted ?: state.selected)
         val visible = count - if (index == lifted) 1 else 0
         val center = slot.checkerCenter((visible - 1).coerceIn(0, 4))
-        drawCircle(
-            amber, CHECKER_RADIUS + if (picked) 2.5f else 1.5f, center,
-            alpha = if (picked) 1f else 0.55f, style = Stroke(if (picked) 4f else 2f),
-        )
+        drawSourceRing(center, picked)
     }
+}
+
+private fun DrawScope.drawSourceRing(center: Offset, picked: Boolean) {
+    drawCircle(
+        amber, CHECKER_RADIUS + if (picked) 2.5f else 1.5f, center,
+        alpha = if (picked) 1f else 0.55f, style = Stroke(if (picked) 4f else 2f),
+    )
 }
 
 private fun DrawScope.drawTarget(slot: BoardSlot, color: Color, alpha: Float) {

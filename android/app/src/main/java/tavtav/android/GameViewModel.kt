@@ -28,14 +28,16 @@ internal data class GameUi(
     val choices: List<List<Step>> = emptyList(),
     val lastHop: Step? = null,
     val error: Int? = null,
+    val localSide: Side = Side.WHITE,
+    val mayRoll: Boolean = side == localSide,
 ) {
     // The last checker is still undoable until the player confirms the turn.
     val finished get() = turn == null && position.winner != null
-    val canRoll get() = !finished && !busy && turn == null && side == Side.WHITE
+    val canRoll get() = !finished && !busy && turn == null && mayRoll
     val sources: Set<Int> get() = if (busy) emptySet() else routes.keys
     val targets: Set<Int> get() = routes[selected]?.keys.orEmpty()
     val ambiguous: Set<Int> get() = choices.mapTo(mutableSetOf()) { it.first().to }
-    val bearSources get() = sources.filter { Side.WHITE.tray in routes.getValue(it) }
+    val bearSources get() = sources.filter { localSide.tray in routes.getValue(it) }
     val bearSource get() = if (selected == null) bearSources.singleOrNull()
         else selected.takeIf { it in bearSources && choices.isEmpty() }
 }

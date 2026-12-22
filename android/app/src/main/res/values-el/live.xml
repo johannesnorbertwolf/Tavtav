@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_play">Παίξε online</string>
+    <string name="live_back">Πίσω στις online παρτίδες</string>
+    <string name="live_wait">Αναμονή για %1$s</string>
+    <string name="live_other">Αντίπαλος</string>
+    <string name="live_loading">Άνοιγμα παρτίδας…</string>
+    <string name="live_offline">Επανασύνδεση…</string>
+    <string name="live_failed">Δεν ήταν δυνατή η ενημέρωση της παρτίδας. Δοκίμασε ξανά.</string>
+    <string name="live_changed">Η παρτίδα άλλαξε. Το ταμπλό είναι ενημερωμένο.</string>
+    <string name="live_expired">Συνδέσου ξανά</string>
+    <string name="live_ended">Το ματς τελείωσε</string>
+    <string name="live_not_played">Χωρίς αποτέλεσμα</string>
+    <string name="live_timeout">Ο χρόνος έληξε</string>
+    <string name="live_score">Παρτίδα %1$d · %2$d–%3$d</string>
+    <string name="live_resign">Παραχώρηση</string>
+    <string name="live_resign_title">Να παραχωρήσεις την παρτίδα;</string>
+    <string name="live_resign_body">Ο αντίπαλός σου παίρνει έναν πόντο. Αν συνεχιστεί το ματς, θα παίξεις την επόμενη παρτίδα.</string>
+    <string name="live_takeback">Ζήτα αναίρεση</string>
+    <string name="live_asked">Ζήτησες αναίρεση</string>
+    <string name="live_declined">Η αναίρεση απορρίφθηκε</string>
+    <string name="live_incoming">Να ξαναπαίξει ο παίκτης %1$s την τελευταία του σειρά;</string>
+    <string name="live_yes">Δέξου</string>
+    <string name="live_no">Απόρριψε</string>
+    <string name="live_weight">Ζάρια με στάθμιση</string>
+    <string name="live_fair">Δίκαια ζάρια</string>
+    <string name="live_level">%1$s · Επίπεδο %2$d</string>
+    <string name="live_apply">Εφαρμογή</string>
+    <string name="live_you_start">Ρίξε ζάρια για να ξεκινήσεις</string>
+    <string name="live_rated">Βαθμολογία %1$d (%2$+d)</string>
+    <string name="live_rival_roll">%1$s ρίχνει τα ζάρια</string>
+    <string name="live_problem">Δεν ήταν δυνατό το άνοιγμα αυτού του ματς.</string>
+    <string name="live_more">Επιλογές ματς</string>
+    <string name="live_undo_request">Να ζητήσεις να ξαναπαίξεις την τελευταία σου σειρά;</string>
+    <string name="live_undo_note">Αν δεχτεί ο αντίπαλός σου, θα παίξεις με την ίδια ζαριά.</string>
+    <string name="live_ask">Ζήτα</string>
+    <string name="live_next">Επόμενη παρτίδα</string>
+    <string name="live_win_game">%1$s κέρδισε την παρτίδα %2$d</string>
+    <string name="live_wait_start">Αναμονή μέχρι να ανοίξει την παρτίδα ο αντίπαλός σου.</string>
+</resources>
