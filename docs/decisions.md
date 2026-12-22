@@ -251,7 +251,7 @@ Revisit if replaying an unfinished turn proves burdensome for players.
 
 ## ADR-0006 · Share player identities and let each platform update independently
 
-**Identity and version policy accepted · 19 December 2026 · Online play [#374](https://github.com/johannesnorbertwolf/Tavtav/issues/374)**
+**Identity and version policy accepted 19 December 2026 · Recovery accepted 22 December 2026 · Online play [#374](https://github.com/johannesnorbertwolf/Tavtav/issues/374)**
 
 ### Context and decision
 
@@ -288,6 +288,22 @@ on staging and production keep the previous game's loser as the next
 starter. Existing alternating matches keep alternating. Only introduce
 a new rule once every supported client can interpret it.
 
+### Recovering an online turn
+
+The server owns the roll, confirmed plies and result. Reload the match when
+the connection returns. If the same player still holds the same turn with
+the same dice and confirmed history, keep the in-memory checker moves and
+Undo stack. A preview or slider update alone must not throw that work away.
+After process death, restore the committed position and the original roll.
+The player repeats tentative moves. A live hand or preview is never proof
+that a player confirmed a move.
+
+If the reply to Done goes missing, fetch the match before offering another
+attempt. An accepted move must never be played twice. If the server advanced,
+ended the match, or accepted a takeback, discard stale local work and use
+the server state. Preserve the server's deadline. A disconnect cannot give
+either player a new roll or more time.
+
 ### Alternatives and review
 
 Google alone would simplify Android setup at the cost of leaving existing
@@ -299,8 +315,8 @@ Keystore.
 A single version threshold was simpler to operate, but it already blocked
 the Android preview with an iOS update request. Separate minimums require
 testing combinations of supported builds. Revisit this policy if a change
-cannot coexist on the same server protocol. Reconnect behavior still needs
-a decision before the mixed match test.
+cannot coexist on the same server protocol. Revisit recovery if a future
+client permits offline submissions or the server changes its commit boundary.
 
 ---
 

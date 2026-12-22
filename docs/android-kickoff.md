@@ -15,7 +15,9 @@ provider identity must lead to the same account on both platforms. Each
 platform has its own minimum version for online play. A match keeps the
 same starting rule throughout.
 ADR-0007 keeps the familiar board with Android-native controls. ADR-0008
-sets the minimum at Android 8.0 (API 26). Online recovery under ADR-0006 remains open.
+sets the minimum at Android 8.0 (API 26). ADR-0006 preserves the in-memory
+turn across brief outages and restores server dice and confirmed turns on
+restart. Resolve an uncertain submission against the server before retrying.
 We agreed on five outcomes, starting with Portes, and who owns each step.
 Technical proposals below remain open until discussed and recorded.
 
@@ -26,7 +28,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 
 | ADR | Question |
 | --- | --- |
-| 0006 | Which state do we restore on reconnect during a mixed match? |
 | 0008 | Which release devices and screen sizes will we test, and what performance is acceptable? |
 | 0009 | What must be ready for Google Play? What would stop a release? |
 
@@ -35,7 +36,6 @@ conditions for revisiting it. The numbers below reserve topics only.
 | Decision | My recommendation | What it costs or rules out |
 | --- | --- | --- |
 | First public release | Aim for all four variants, all play modes, handicaps, ratings, history, analysis, explanations and drills, five languages and TalkBack. Ship smaller builds to internal testers first. | A longer path to Google Play. Name any exceptions and agree when to revisit them. |
-| Android integration | Keep online reconciliation separate from offline recovery. | Agree on handling unconfirmed moves during a reconnect. |
 | Devices and quality | Cover a modest physical Android phone, a tablet layout and a real iPhone–Android match. | Agree on available hardware and acceptable response time, memory and battery use. An emulator alone cannot establish those budgets. |
 | Releases | Test mixed client versions before changing the protocol. | We must agree how long older clients stay supported and what blocks a release. |
 
