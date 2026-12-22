@@ -81,6 +81,31 @@ server roll. Clear any stale local preview. If Done loses its response,
 read the authoritative snapshot before allowing another submission.
 Reject a saved screen route if the signed-in player changed.
 
+### Disposable Android opponent for staging
+
+The opt-in `StagingPlayerSetupTest` fixture lives in the instrumentation
+APK. The regular app has no guest login. Use a signed-out emulator with
+the current debug and test APKs installed. With a single emulator attached,
+run these commands from the repository root.
+
+```sh
+runner=dev.tavtav.android.debug.test/androidx.test.runner.AndroidJUnitRunner
+fixture=tavtav.android.auth.StagingPlayerSetupTest
+adb -e shell am instrument -w -r -e stagingPlayer prepare -e class "$fixture" "$runner"
+# Paste just the public invitationDigest from the test result when prompted.
+read -r digest
+gh workflow run server.yml --ref "$(git branch --show-current)" -f environment=staging-test-player -f invitation_digest="$digest"
+# Wait for the staging-test-player job to succeed, then redeem within ten minutes.
+adb -e shell am instrument -w -r -e stagingPlayer redeem -e class "$fixture" "$runner"
+```
+
+The emulator keeps the invitation in its own encrypted vault. The workflow
+uses only its digest to provision a new staging player with a unique name.
+The normal refresh endpoint exchanges it once for a regular staging session.
+The test refuses to replace a signed-in player. Signing out discards access
+to this unlinked profile. The profile remains in staging until deleted.
+Test provider sign-in separately before release.
+
 ## Online match records
 
 The engine package `tavtav.online` reads the same records as Swift.
@@ -106,7 +131,10 @@ end-turn and end-match writes. The caller supplies the current revision.
 scrollable control column beside it in landscape. System Back dismisses a
 sheet or clears a pending selection before leaving the screen. `BoardArt.kt`
 draws the board, checkers and dice. `Board.kt` uses the same slot geometry
-for markers, taps, drag targets and screen-reader actions. The board keeps
+for markers, taps, drag targets and screen-reader actions. Destination outlines
+follow the board's triangle paths with a five-unit rounded stroke. Touch and
+accessibility targets retain the full lane. Remote selections have read-only
+destinations. The board keeps
 its orientation when text uses a right-to-left script. Legal sources and
 destinations expose localized actions. A polite live region announces the
 roll, computer steps and result. Native screen text lives in the five sets

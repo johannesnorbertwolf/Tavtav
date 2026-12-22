@@ -251,6 +251,18 @@ hooks). App side: `ServerAuth.swift` (`AuthClient`) in TavliEngine.
   secrets both steps are skipped and logged (`apple.exchange.skipped` / `apple.revoke.skipped`);
   everything else works the same. Accounts created before the key existed have no stored
   token until their next Apple sign-in.
+- **Staging test player** (#374). The manual `server` workflow's
+  `staging-test-player` job runs `scripts/staging-test-player.mjs` under the
+  staging environment. Give it only the SHA-256 digest from the Android test
+  runner. It checks the staging database name and separation from production.
+  Two insert-only statements create a new account without provider identities
+  and a session with that digest, valid for ten minutes. The account ID is
+  deterministic per invitation so re-running the job fails on the primary key.
+  The normal refresh endpoint consumes the invitation and issues the usual
+  rotating staging session. Redemptions are single-use. The name is
+  `Android Test` plus six hex characters. No Worker deployment, new public
+  endpoint or production mode is involved. Sign-out ends access to the profile
+  without deleting its staging records.
 - **Development sign-in** (`POST /v1/auth/dev {subject, displayName?}`): only when
   `ENVIRONMENT=development` (else 404). Signs in as the Apple identity `dev:<subject>` without
   a token, so the app (DEBUG, simulator) can be checked against `npm run dev`.
