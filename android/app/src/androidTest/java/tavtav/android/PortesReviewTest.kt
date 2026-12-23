@@ -53,11 +53,19 @@ class PortesReviewTest {
         press(R.string.lobby_opponent)
         press(R.string.review_practice_count, 1)
 
+        ui.onNodeWithText(context.getString(R.string.game_term_undo)).assertDoesNotExist()
+        ui.onNodeWithText(context.getString(R.string.game_term_done)).assertDoesNotExist()
+        for ((from, to) in recorded.steps) {
+            press(ui.onNodeWithTag("slot-$from"))
+            press(ui.onNodeWithTag("slot-$to"))
+        }
+        ui.onNodeWithText(context.getString(R.string.review_try_again)).assertExists()
+        press(R.string.review_try_again)
+
         for ((from, to) in best.steps) {
             press(ui.onNodeWithTag("slot-$from"))
             press(ui.onNodeWithTag("slot-$to"))
         }
-        press(R.string.game_term_done)
         ui.onNodeWithText(context.getString(R.string.review_grade_best)).assertExists()
         press(R.string.review_show_solution)
         ui.onNodeWithText(context.getString(R.string.review_solution_displayed)).assertExists()

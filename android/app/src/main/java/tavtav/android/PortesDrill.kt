@@ -75,13 +75,7 @@ private class DrillBoard(card: PortesReviewedTurn) {
 
     private fun play(path: List<Step>) {
         drill.play(path)
-        ui = snapshot()
-    }
-
-    fun undo() {
-        drill.undo()
-        gradeError = false
-        ui = snapshot()
+        if (drill.snapshot.complete) submit() else ui = snapshot()
     }
 
     fun submit() {
@@ -91,6 +85,7 @@ private class DrillBoard(card: PortesReviewedTurn) {
             ui = snapshot()
         } catch (e: IllegalStateException) {
             gradeError = true
+            ui = snapshot()
         }
     }
 
@@ -106,7 +101,7 @@ private class DrillBoard(card: PortesReviewedTurn) {
         ui = snapshot()
     }
 
-    // Save gesture boundaries as well as landings so Undo survives recreation.
+    // Save gesture boundaries as well as landings so the attempt survives recreation.
     private fun save() = Bundle().apply {
         putIntArray("steps", buildList {
             for (path in drill.gesturesPlayed) {
@@ -130,7 +125,7 @@ private class DrillBoard(card: PortesReviewedTurn) {
             val count = steps[index++]
             play(List(count) { Step(steps[index++], steps[index++]) })
         }
-        if (saved.getBoolean("graded")) submit()
+        if (saved.getBoolean("graded") && grade == null) submit()
         if (saved.getBoolean("solution")) showSolution()
         val source = saved.getInt("source", -1)
         if (source !in state.sources) return
@@ -190,7 +185,6 @@ private fun DrillActions(drill: DrillBoard, board: GameUi, bearButton: Boolean, 
         grade == PortesDrillGrade.GOOD -> R.string.review_grade_good
         grade == PortesDrillGrade.CLOSE -> R.string.review_grade_close
         grade == PortesDrillGrade.TRY_AGAIN -> R.string.review_grade_try
-        board.turn?.complete == true -> R.string.review_ready_to_check
         board.choices.isNotEmpty() -> R.string.game_term_choose_intermediate
         board.selected != null -> R.string.game_term_choose_destination
         else -> R.string.game_term_pick_checker
@@ -203,19 +197,11 @@ private fun DrillActions(drill: DrillBoard, board: GameUi, bearButton: Boolean, 
         }
         return
     }
-    if (grade == null) {
+    if (grade == null && !drill.gradeError) {
         if (bearButton && board.bearSources.isNotEmpty()) {
             OutlinedButton({ board.bearSource?.let { drill.move(it, board.side.tray) } },
                 enabled = board.bearSource != null) {
                 Text(stringResource(R.string.game_term_bear_off))
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(drill::undo, Modifier.weight(1f), enabled = board.turn?.canUndo == true) {
-                Text(stringResource(R.string.game_term_undo))
-            }
-            Button(drill::submit, Modifier.weight(1f), enabled = board.turn?.complete == true) {
-                Text(stringResource(R.string.game_term_done))
             }
         }
     } else {

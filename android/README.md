@@ -4,7 +4,7 @@ The first playable build (#373) runs a single game against the offline Portes
 model. You play White. Roll for the start, then the starter gets a fresh roll.
 Tap a source and target or drag. Choose the intermediate point if two paths
 hit different checkers. Undo reverses one gesture, even a multi-die drag.
-Use Done to confirm the final checker as well. The overflow menu opens My
+The turn finishes automatically after the last checker move. The overflow menu opens My
 games, starts a new game and enables an optional round bear-off button.
 
 The app targets API 36 with a minimum of Android 8.0 (API 26). The debug
@@ -91,6 +91,8 @@ other player's unconfirmed moves.
 Finished Portes games can be reopened from the online lobby. Analysis
 replays confirmed turns with the bundled one-ply model and allows practice
 of either player's mistakes. The offline history opens the same analysis.
+The drill grades a completed move immediately. A player can retry an
+incorrect attempt or continue after a successful one.
 
 ### Disposable Android opponent for staging
 
