@@ -501,6 +501,8 @@ final class OnlineMatchControllerTests: XCTestCase {
             XCTAssertFalse(c.isMatchOver)
             XCTAssertEqual(c.session?.record.plies.count, 0, "game 2 has started")
             XCTAssertTrue(c.lastGameWasResigned)
+            XCTAssertFalse(c.canResignGame, "dismiss the first game's result before resigning again")
+            c.continueToNextGame()
         }
         XCTAssertEqual(server.snapshot(id).payload?.games.first?.resigned, true)
 
@@ -517,6 +519,38 @@ final class OnlineMatchControllerTests: XCTestCase {
     }
 
     // MARK: - Leaving, quitting, other matches
+
+    func testAuthoritativeResignationReopensAnOptimisticallyEndedMatch() async throws {
+        let id = create(opponentKnown: false, targetWins: 2)
+        var rng = LCG(state: 21)
+        await playOneTurn(alice, rng: &rng)
+        bob.controller.open(server.snapshot(id))
+        bob.controller.resignGame()
+        bob.controller.continueToNextGame()
+        bob.failNextWrites = 1
+        bob.controller.resignGame()
+        XCTAssertTrue(bob.controller.isMatchOver)
+
+        // Alice's resignation reached the server first. The actual score is 1–1.
+        var snapshot = server.snapshot(id)
+        var log = try XCTUnwrap(snapshot.payload)
+        var result = GameLog(plies: [], winner: .black)
+        result.resigned = true
+        log.games[1] = result
+        log.games.append(GameLog())
+        snapshot.data = try log.encoded()
+        snapshot.currentPlayerID = "alice"
+        bob.controller.receive(snapshot)
+        XCTAssertFalse(bob.controller.isMatchOver)
+        XCTAssertFalse(bob.controller.hasUnsentTurn)
+        XCTAssertEqual(bob.controller.matchState.score(for: .black), 1)
+        XCTAssertEqual(bob.controller.pendingGameResult, .win(.black))
+
+        var conflicting = log
+        conflicting.games[1] = GameLog(plies: [], winner: .white)
+        XCTAssertTrue(ServerMatchService.conflictsWithServer(snapshot.data, proposed: try conflicting.encoded()))
+        XCTAssertFalse(ServerMatchService.conflictsWithServer(snapshot.data, proposed: try log.encoded()))
+    }
 
     /// Going back to the lobby keeps the match; reopening restores it exactly.
     func testCloseDoesNotForfeitAndReopenRestores() async {
@@ -615,11 +649,11 @@ final class OnlineMatchControllerTests: XCTestCase {
 
         b.failNextWrites = 1
         await playOneTurn(b, rng: &rng)
-        XCTAssertTrue(b.controller.hasUnsentTurn)
         for _ in 0..<50 where b.controller.hasUnsentTurn {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
         XCTAssertFalse(b.controller.hasUnsentTurn, "retried without a manual refresh")
+        XCTAssertEqual(b.writes.filter { $0 == "end" }.count, 2, "one failed send and one retry")
         XCTAssertEqual(server.snapshot(id).payload?.games.last?.plies.count, 2)
     }
 

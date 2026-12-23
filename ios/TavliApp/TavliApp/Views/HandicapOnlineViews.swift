@@ -86,13 +86,11 @@ struct OnlineDiceTagButton: View {
     @ObservedObject var controller: OnlineMatchController
     let opponentName: String
     var compact = false
-    /// #282: both ratings, for the sheet's "Fair game" note.
-    var rating = OnlineRatingInfo(snapshot: nil, localColor: .white)
-    @State private var showSheet = false
+    let onOpen: () -> Void
 
     var body: some View {
         let dice = controller.diceHandicap
-        Button { showSheet = true } label: {
+        Button(action: onOpen) {
             HStack(spacing: 4) {
                 Image(systemName: "scalemass")
                 if let side = dice.favoured {
@@ -118,11 +116,6 @@ struct OnlineDiceTagButton: View {
         .buttonStyle(ChromeButton(role: .secondary))
         .accessibilityLabel(Text("Weighted dice: \(OnlineDiceCopy.summary(dice, localColor: controller.localColor, opponentName: opponentName))"))
         .accessibilityIdentifier("onlineDiceTag")
-        .sheet(isPresented: $showSheet) {
-            OnlineDiceSheet(controller: controller, opponentName: opponentName, rating: rating)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
     }
 }
 

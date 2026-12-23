@@ -17,15 +17,19 @@ import tavtav.android.BuildConfig
 import tavtav.android.R
 import java.io.IOException
 
+private val stagingTransport = StagingTransport("android/${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+
 /** Staging only. Offline games never wait for login, refresh or sign-out. */
 internal class AccountViewModel(
     application: Application,
     private val accounts: Accounts,
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, Accounts(
-        StagingTransport("android/${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"),
+        stagingTransport,
         SessionVault(application, "staging-session"), SessionVault(application, "staging-apple")
     ))
+    val online: OnlineApi = SessionOnlineApi(accounts, stagingTransport)
+
     var visible by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
@@ -34,6 +38,9 @@ internal class AccountViewModel(
         private set
     var message by mutableStateOf<Int?>(null)
         private set
+
+    private suspend fun <T> accountIo(action: () -> T): T =
+        accounts.serialized { withContext(Dispatchers.IO) { action() } }
 
     private fun runAction(editingName: Boolean = false, block: suspend () -> Unit) {
         if (busy) return
@@ -67,11 +74,27 @@ internal class AccountViewModel(
         }
     }
 
+    /** A restored route is only a hint. Require the same account in the local
+     * vault before loading anything, then let the server check membership. */
+    suspend fun restoreOnline(expectedPlayer: String?): Boolean {
+        if (expectedPlayer == null || busy) return false
+        val cached = try {
+            accountIo { accounts.cached() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (cached == null || cached.id != expectedPlayer || !cached.nameChosen || busy) return false
+        account = cached
+        return true
+    }
+
     fun open() {
         visible = true
         runAction {
-            account = withContext(Dispatchers.IO) { accounts.cached() }
-            if (account != null) account = withContext(Dispatchers.IO) { accounts.account() }
+            account = accountIo { accounts.cached() }
+            if (account != null) account = accountIo { accounts.account() }
         }
     }
 
@@ -87,13 +110,13 @@ internal class AccountViewModel(
         }
         val raw = nonce()
         val token = GoogleIdentity.signIn(activity, client, nonceHash(raw)) ?: return@runAction
-        account = withContext(Dispatchers.IO) { accounts.google(token, raw) }
+        account = accountIo { accounts.google(token, raw) }
     }
 
     fun apple(activity: Activity) = runAction {
-        val url = withContext(Dispatchers.IO) { accounts.startApple() }
+        val url = accountIo { accounts.startApple() }
         if (!visible || activity.isFinishing || activity.isDestroyed) {
-            withContext(Dispatchers.IO) { accounts.cancelApple() }
+            accountIo { accounts.cancelApple() }
             return@runAction
         }
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
@@ -109,16 +132,16 @@ internal class AccountViewModel(
         if (!opaqueKey.matches(state) || !opaqueKey.matches(ticket) || busy || account != null) return
         visible = true
         runAction {
-            account = withContext(Dispatchers.IO) { accounts.finishApple(state, ticket) }
+            account = accountIo { accounts.finishApple(state, ticket) }
         }
     }
 
     fun saveName(name: String) = runAction(editingName = true) {
-        account = withContext(Dispatchers.IO) { accounts.account(name.trim()) }
+        account = accountIo { accounts.account(name.trim()) }
     }
 
     fun signOut() = runAction {
-        val remote = withContext(Dispatchers.IO) { accounts.signOut() }
+        val remote = accountIo { accounts.signOut() }
         account = null
         if (!remote) message = R.string.auth_signout_local
         try {

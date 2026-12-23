@@ -75,8 +75,6 @@ struct OnlineGameView: View {
                 onBack: onClose,
                 turnDeadline: serverSnapshot?.turnDeadline,
                 timeoutResult: timeoutResult,
-                canResignGame: controller.canResignGame,
-                onResignGame: { controller.resignGame() },
                 controller: controller,   // the shared weighted dice (#272)
                 rating: OnlineRatingInfo(snapshot: serverSnapshot, localColor: controller.localColor),
                 finishedGames: controller.finishedGameRecords,   // the review + drill (#315)

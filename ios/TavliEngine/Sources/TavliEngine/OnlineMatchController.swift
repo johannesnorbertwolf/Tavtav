@@ -79,15 +79,21 @@ public struct OnlineMatchSnapshot: Equatable, Sendable {
     /// Our server says games 2+ start with the loser (its minimum app version keeps older
     /// builds out); the creator writes it into the payload (`OnlineMatchPayload.loserStarts`).
     public var loserStarts: Bool
+    public var canResignOutOfTurn: Bool
     /// #317: the take-back state (our server); `nil` = the service has none.
     public var takeback: OnlineTakeback?
+    /// The newest roll drawn by the server, including a roll already saved for this turn.
+    public var lastRoll: ServerAPI.RollRecord?
 
     public init(matchID: String, data: Data?, participants: [OnlineParticipant],
                 currentPlayerID: String?, isEnded: Bool = false,
                 startingPlayer: Color? = nil, serverDice: OnlineDiceHandicap? = nil,
-                loserStarts: Bool = false, takeback: OnlineTakeback? = nil) {
+                loserStarts: Bool = false, canResignOutOfTurn: Bool = false, takeback: OnlineTakeback? = nil,
+                lastRoll: ServerAPI.RollRecord? = nil) {
         self.loserStarts = loserStarts
+        self.canResignOutOfTurn = canResignOutOfTurn
         self.takeback = takeback
+        self.lastRoll = lastRoll
         self.matchID = matchID
         self.data = data
         self.participants = participants
@@ -159,6 +165,11 @@ public protocol OnlineServerDiceService: OnlineMatchService {
     func changeDice(matchID: String, whiteLevel: Int, baseRev: Int) async throws -> OnlineDiceHandicap
     /// Events reach the controller live right now (socket up): the fallback poll rests.
     var deliversEventsLive: Bool { get }
+}
+
+@MainActor
+protocol OnlineGameResignationService: OnlineMatchService {
+    func resign(matchID: String, gameIndex: Int, completion: @escaping OnlineSnapshotCompletion)
 }
 
 public enum OnlineServerDiceError: Error, Equatable {
@@ -313,6 +324,32 @@ public final class OnlineMatchController: ObservableObject {
         return session.currentPlayer == localColor && !session.isTerminal
     }
 
+    /// Identifies an eligible roll across view updates. A replacement session (including
+    /// a takeback rebuild) or a different ply needs its own delay.
+    public struct AutoRollTurn: Equatable {
+        fileprivate let sessionID: ObjectIdentifier
+        fileprivate let plyIndex: Int
+    }
+
+    public func autoRollTurn(for session: GameSession) -> AutoRollTurn? {
+        guard self.session === session, activeMatchID != nil, holdsTurn, isLocalTurn,
+              autoRollConnectionReady, autoRollRefreshID == nil,
+              pendingGameResult == nil, !isResigningGame, takeback != .incoming, !takebackInFlight,
+              !liveSaveInFlight, !serverDiceInFlight, pendingDiceRequest == nil,
+              session.phase == .awaitingRoll, session.pendingRoll == nil,
+              !session.humanDiceRolling, !session.preparingDice, !session.remoteRollFailed else { return nil }
+        return AutoRollTurn(sessionID: ObjectIdentifier(session), plyIndex: session.record.plies.count)
+    }
+
+    /// The board owns this task's lifetime. Give the previous mover time to ask for a
+    /// takeback, then confirm that the same turn still needs dice.
+    public func autoRoll(_ turn: AutoRollTurn, after delay: Duration = .milliseconds(1500)) async {
+        guard let session, autoRollTurn(for: session) == turn else { return }
+        do { try await Task.sleep(for: delay) } catch { return }
+        guard !Task.isCancelled, autoRollTurn(for: session) == turn else { return }
+        session.roll()
+    }
+
     /// Whether the shared dice can be changed: a running match and a value net for its
     /// variant (weighted dice rate every roll with it).
     public var canChangeDice: Bool {
@@ -370,13 +407,15 @@ public final class OnlineMatchController: ObservableObject {
     private var pendingOp: PendingOp?
     private var currentPlayerID: String?
     /// A real turn write (`endTurn` / `saveTurn` / `endMatch`) is with the service.
-    private var realOpInFlight = false
+    @Published private var realOpID: UUID?
+    private var realOpInFlight: Bool { realOpID != nil }
 
     // Live turn (#269), mover side.
     private let liveTiming: LiveTurnTiming?
     private var sessionChangeCancellable: AnyCancellable?
     private var liveSendTask: Task<Void, Never>?
-    private var liveSaveInFlight = false
+    @Published private var liveSaveID: UUID?
+    private var liveSaveInFlight: Bool { liveSaveID != nil }
     /// The last live state the service confirmed.
     private var lastSentLive: LiveTurn?
     private var lastLiveSendAt = Date.distantPast
@@ -393,7 +432,7 @@ public final class OnlineMatchController: ObservableObject {
     private var lastSnapshotData: Data?
     /// #317: accepted take-backs seen so far (nil = no snapshot seen yet).
     private var seenTakebacks: Int?
-    private var takebackInFlight = false
+    @Published private var takebackInFlight = false
 
     // Shared weighted dice (#272).
     /// The newest authoritative value known (minted by a turn holder; revs only grow).
@@ -438,7 +477,17 @@ public final class OnlineMatchController: ObservableObject {
     /// Our own server (#286): it draws the dice and holds the slider.
     private var serverDice: OnlineServerDiceService? { service as? OnlineServerDiceService }
     /// A slider change on its way to the server (#286), one at a time.
-    private var serverDiceInFlight = false
+    @Published private var serverDiceInFlight = false
+    @Published private var autoRollConnectionReady = false
+    @Published private var autoRollRefreshID: UUID?
+    private var lastServerRoll: ServerAPI.RollRecord?
+    @Published private var resignationID: UUID?
+    @Published private var canResignWhileWaiting = false
+    public var isResigningGame: Bool { resignationID != nil }
+
+    func setAutoRollConnectionReady(_ ready: Bool) {
+        if autoRollConnectionReady != ready { autoRollConnectionReady = ready }
+    }
 
     /// `liveTurns`: how the turn in progress is shared (#269); `nil` turns it off (only
     /// finished turns are sent, as before). `handicapAgent`: the value net for a variant
@@ -502,9 +551,14 @@ public final class OnlineMatchController: ObservableObject {
     /// poll or event catches up).
     private func refresh(quiet: Bool) {
         guard let id = activeMatchID else { return }
+        let refreshID = quiet ? nil : UUID()
+        if let refreshID { autoRollRefreshID = refreshID }
         service.load(matchID: id) { [weak self] snapshot, error in
             guard let self, self.activeMatchID == id else { return }
-            if let snapshot { self.apply(snapshot) }
+            if let snapshot {
+                self.apply(snapshot)
+                if let refreshID, self.autoRollRefreshID == refreshID { self.autoRollRefreshID = nil }
+            }
             else if let error, !quiet { self.status = .error(error.localizedDescription) }
             else if quiet { self.schedulePoll(changed: false) }
         }
@@ -554,7 +608,7 @@ public final class OnlineMatchController: ObservableObject {
             self.takebackInFlight = false
             guard self.activeMatchID == id else { return }
             if let snapshot { self.apply(snapshot) }
-            else { self.refresh(quiet: true) }   // no longer possible: take the server's word
+            else { self.refresh() }   // no longer possible: take the server's word
         }
     }
 
@@ -704,15 +758,26 @@ public final class OnlineMatchController: ObservableObject {
 
     /// Our server's dice for a local roll (#286, `GameSession.remoteRoller`): the 21 roll
     /// values go along when the agreed dice are weighted (or when the server says they are).
-    private func serverRoll(_ request: GameSession.RemoteRollRequest) async throws -> GameSession.RemoteRoll {
-        guard let server = serverDice, let id = activeMatchID else { throw OnlineServerDiceError.noMatch }
+    private func serverRoll(_ request: GameSession.RemoteRollRequest, for session: GameSession) async throws -> GameSession.RemoteRoll {
+        guard let server = serverDice, let id = activeMatchID, self.session === session else {
+            throw OnlineServerDiceError.noMatch
+        }
         let gameIndex = syncedGameIndex
+        // Resignation deletes speculative rolls for the next game. An opening roll
+        // event has no revision, so confirm this slot with the server even on a cache hit.
+        let followsResignation = request.plyIndex == 0 && completedGameLogs.last?.resigned == true
+        if !followsResignation, let roll = lastServerRoll, roll.gameIndex == gameIndex, roll.plyIndex == request.plyIndex,
+           roll.player == request.player.rawValue {
+            return GameSession.RemoteRoll(die1: roll.die1, die2: roll.die2, weighted: roll.weighted)
+        }
         var values = confirmedDice.isFair ? nil : await request.rollValues()
+        guard self.session === session, activeMatchID == id else { throw OnlineServerDiceError.noMatch }
         do {
             return try await server.roll(matchID: id, gameIndex: gameIndex, plyIndex: request.plyIndex,
                                          rollValues: values)
         } catch OnlineServerDiceError.rollValuesRequired where values == nil {
             values = await request.rollValues()
+            guard self.session === session, activeMatchID == id else { throw OnlineServerDiceError.noMatch }
             guard values != nil else { throw OnlineServerDiceError.rollValuesRequired }
             return try await server.roll(matchID: id, gameIndex: gameIndex, plyIndex: request.plyIndex,
                                          rollValues: values)
@@ -738,6 +803,8 @@ public final class OnlineMatchController: ObservableObject {
                        newMatchTargetWins: Int = 1,
                        newMatchVariantID: String = GameVariants.defaultID) {
         currentPlayerID = snapshot.currentPlayerID
+        canResignWhileWaiting = snapshot.canResignOutOfTurn
+        if let roll = snapshot.lastRoll { rememberServerRoll(roll) }
         if let name = opponent(in: snapshot)?.displayName { opponentName = name }
         let changed = snapshot.data != lastSnapshotData
         lastSnapshotData = snapshot.data
@@ -757,6 +824,12 @@ public final class OnlineMatchController: ObservableObject {
             }
             return
         }
+        let lastFinishedIndex = payload.matchState.completedGames - 1
+        let resignation = payload.games.indices.contains(lastFinishedIndex)
+            && payload.games[lastFinishedIndex].resigned == true
+            && (!completedGameLogs.indices.contains(lastFinishedIndex)
+                || completedGameLogs[lastFinishedIndex] != payload.games[lastFinishedIndex])
+        let showResignation = resignation && session != nil
         // The shared dice (#272): newest rev wins, so a stale snapshot never takes it back.
         adoptDice(payload.dice)
         defer { reconcileDice() }
@@ -768,15 +841,25 @@ public final class OnlineMatchController: ObservableObject {
             seenTakebacks = done
         }
         takeback = snapshot.isEnded ? .none : (snapshot.takeback?.state ?? .none)
-        if rewound {
+        if rewound || resignation {
             pendingOp = nil
             hasUnsentTurn = false
             lastSentLive = nil
         }
+        if resignation {
+            isMatchOver = snapshot.isEnded || payload.matchState.isComplete
+            retryTask?.cancel()
+            realOpID = nil
+            deferredOp = nil
+            liveSendTask?.cancel()
+            liveSendTask = nil
+            liveSaveID = nil
+            if case .error = status { status = nil }
+        }
 
         // The local log is ahead of this snapshot: an unsent local turn (resend it) or
         // a late, stale update (ignore it). The board never goes backwards.
-        if !rewound, session != nil, !snapshot.isEnded, progress(of: payload) < localProgress() {
+        if !rewound, !resignation, session != nil, !snapshot.isEnded, progress(of: payload) < localProgress() {
             if pendingOp != nil { resendPending() }
             return
         }
@@ -787,10 +870,11 @@ public final class OnlineMatchController: ObservableObject {
         }
 
         resolveColors(payload)
-        if !rewound, session != nil, syncedGameIndex <= payload.currentGameIndex {
+        if !rewound, !resignation, session != nil, syncedGameIndex <= payload.currentGameIndex {
             applyIncoming(payload)
         } else {
             rebuild(from: payload)
+            if showResignation { pendingGameResult = payload.games[lastFinishedIndex].result }
         }
 
         handleEnd(of: snapshot)
@@ -904,15 +988,19 @@ public final class OnlineMatchController: ObservableObject {
         let next = GameSession.resume(from: save,
                                       animationTimings: animationTimings,
                                       handicapAgent: handicapAgent(forVariant: payload.variant))
+        if payload.games.indices.contains(index), payload.games[index].resigned == true,
+           let result = payload.games[index].result, let winner = result.winner {
+            next.surrender(as: winner.opponent, points: result.points)
+        }
         // The shared dice (#272): every roll is stamped, and the game starts with the
         // match's current value (it is match-wide, so it carries into the next game).
         next.recordsDiceWeighting = true
         applyDice(to: next)
         // Our server draws every local roll (#286); the session tumbles while it asks.
         if serverDice != nil {
-            next.remoteRoller = { [weak self] request in
-                guard let self else { throw OnlineServerDiceError.noMatch }
-                return try await self.serverRoll(request)
+            next.remoteRoller = { [weak self, weak next] request in
+                guard let self, let next else { throw OnlineServerDiceError.noMatch }
+                return try await self.serverRoll(request, for: next)
             }
         }
         // Real-time play (#280): the local hand goes out as it changes.
@@ -942,14 +1030,21 @@ public final class OnlineMatchController: ObservableObject {
     }
 
     /// A roll the server drew (its `roll` event). Either player may roll a game's first roll
-    /// (the server draws it as the starter's): when the opponent did, ours shows up here and
-    /// we roll too — the server answers the same dice, with the usual tumble.
+    /// (the server draws it as the starter's). When the opponent did, reveal the
+    /// existing dice with the usual tumble.
     public func receiveRoll(matchID: String, roll: ServerAPI.RollRecord) {
-        guard matchID == activeMatchID, !isMatchOver, let session, isLocalTurn,
+        guard matchID == activeMatchID else { return }
+        rememberServerRoll(roll)
+        guard holdsTurn, pendingGameResult == nil, !isResigningGame, takeback != .incoming, !takebackInFlight,
+              let session, isLocalTurn,
               roll.player == localColor.rawValue, roll.gameIndex == syncedGameIndex,
               roll.plyIndex == 0, session.record.plies.isEmpty,
               session.phase == .awaitingRoll, !session.humanDiceRolling else { return }
         session.roll()
+    }
+
+    private func rememberServerRoll(_ roll: ServerAPI.RollRecord) {
+        if lastServerRoll.map({ $0.rolledAt <= roll.rolledAt }) ?? true { lastServerRoll = roll }
     }
 
     private func relayLocalHand(_ hand: LocalHand) {
@@ -1115,7 +1210,7 @@ public final class OnlineMatchController: ObservableObject {
     /// Write the latest live state (and the current dice, #272), unless both are already
     /// on the service or another write is busy (its completion comes back here).
     private func flushLiveTurn() {
-        guard let id = activeMatchID, let session,
+        guard let id = activeMatchID, let session, !isMatchOver, !isResigningGame,
               !liveSaveInFlight, !realOpInFlight, pendingOp == nil else { return }
         var live = currentLocalLiveTurn()
         let liveChanged = live.map { !$0.sameState(as: lastSentLive) } ?? false
@@ -1131,12 +1226,12 @@ public final class OnlineMatchController: ObservableObject {
         let current = GameLog(plies: session.record.plies, result: nil)
         guard let data = try? payload(games: completedGameLogs + [current], liveTurn: live).encoded()
         else { return }
-        liveSaveInFlight = true
+        let operationID = UUID()
+        liveSaveID = operationID
         lastLiveSendAt = Date()
         service.saveTurn(matchID: id, data: data) { [weak self] error in
-            guard let self else { return }
-            self.liveSaveInFlight = false
-            guard self.activeMatchID == id else { return }
+            guard let self, self.activeMatchID == id, self.liveSaveID == operationID else { return }
+            self.liveSaveID = nil
             if error == nil {
                 if let live { self.lastSentLive = live }
                 self.sentDiceRev = max(self.sentDiceRev, dice.rev)
@@ -1197,19 +1292,57 @@ public final class OnlineMatchController: ObservableObject {
 
     // ── Resigning a game ──────────────────────────────────────────────────────────
 
-    /// Whether the local player may give up the current game now: only on its own turn
-    /// (only the turn holder writes the match), while the game runs.
+    /// The game a confirmation applies to, so it cannot resign a subsequent game.
+    public var resignationGameIndex: Int? { canResignGame ? syncedGameIndex : nil }
+
     public var canResignGame: Bool {
-        guard activeMatchID != nil, !isMatchOver, isLocalTurn, pendingOp == nil,
-              let session, !session.isTerminal, session.surrenderingColor != nil else { return false }
-        return true
+        guard activeMatchID != nil, !isMatchOver, pendingGameResult == nil,
+              !isResigningGame, pendingOp == nil, !realOpInFlight, !takebackInFlight,
+              session?.surrenderingColor != nil else { return false }
+        return isLocalTurn || (service is OnlineGameResignationService && canResignWhileWaiting)
     }
 
-    /// Give up the current game: the opponent wins it (a single game's points, like an
-    /// offline resignation), and the match goes on — or ends, if that decided it. The
-    /// game's log is marked `resigned`. A half-played turn is taken back first.
-    public func resignGame() {
-        guard canResignGame, let session, let id = activeMatchID else { return }
+    /// Either seat can concede the current game. The server scores it from committed plies.
+    public func resignGame(gameIndex expectedGame: Int? = nil) {
+        guard let index = resignationGameIndex, expectedGame == nil || expectedGame == index,
+              let session, let id = activeMatchID else { return }
+        guard let service = service as? OnlineGameResignationService else {
+            resignLegacyGame(session, matchID: id)
+            return
+        }
+        let operationID = UUID()
+        let mayUseLegacy = holdsTurn
+        resignationID = operationID
+        service.resign(matchID: id, gameIndex: index) { [weak self, weak session] snapshot, error in
+            guard let self, self.resignationID == operationID else { return }
+            if let snapshot {
+                self.apply(snapshot)
+                self.resignationID = nil
+            } else if mayUseLegacy, (error as? ServerMatchError)?.code == ServerAPI.ErrorCode.notFound.rawValue {
+                // Older production has no route. Recheck the game and turn before its
+                // legacy in-turn write. A timeout or conflict never takes this path.
+                service.load(matchID: id) { [weak self, weak session] fresh, loadError in
+                    guard let self, self.resignationID == operationID else { return }
+                    if let fresh { self.apply(fresh) }
+                    self.resignationID = nil
+                    if let fresh, fresh.currentPlayerID == self.localPlayerID, let session,
+                       self.session === session, self.resignationGameIndex == index, self.holdsTurn {
+                        self.resignLegacyGame(session, matchID: id)
+                    } else if self.session === session, self.pendingGameResult == nil {
+                        self.status = .error((loadError ?? error)?.localizedDescription ?? "")
+                    }
+                }
+            } else {
+                self.resignationID = nil
+                if self.session === session, self.pendingGameResult == nil {
+                    if let error { self.status = .error(error.localizedDescription) }
+                    self.refresh()
+                }
+            }
+        }
+    }
+
+    private func resignLegacyGame(_ session: GameSession, matchID id: String) {
         let plies = session.record.plies
         session.surrender(as: localColor)
         let result = MatchGameResult.win(localColor.opponent)
@@ -1254,11 +1387,11 @@ public final class OnlineMatchController: ObservableObject {
         let op = withCurrentDice(op)
         if pendingOp != nil { pendingOp = op }
         let sentDice = diceRev(of: op.data)
-        realOpInFlight = true
+        let operationID = UUID()
+        realOpID = operationID
         let done: OnlineCompletion = { [weak self] error in
-            guard let self else { return }
-            self.realOpInFlight = false
-            guard self.activeMatchID == matchID else { return }
+            guard let self, self.activeMatchID == matchID, self.realOpID == operationID else { return }
+            self.realOpID = nil
             if error != nil {
                 self.status = .sendFailed
                 self.scheduleRetry()
@@ -1377,12 +1510,16 @@ public final class OnlineMatchController: ObservableObject {
         pollTask = nil
         pollDelay = 0
         lastSnapshotData = nil
+        lastServerRoll = nil
+        autoRollRefreshID = nil
+        resignationID = nil
+        canResignWhileWaiting = false
         seenTakebacks = nil
         takebackInFlight = false
         takeback = .none
         // An in-flight live write's completion ignores a closed match (`activeMatchID`).
-        liveSaveInFlight = false
-        realOpInFlight = false
+        liveSaveID = nil
+        realOpID = nil
         deferredOp = nil
         lastSentLive = nil
         liveFailures = 0

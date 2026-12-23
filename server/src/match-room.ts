@@ -13,6 +13,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   ClientMessage,
+  FEATURE_RESIGN_OUT_OF_TURN,
   FEATURE_TAKEBACK,
   FEATURES_HEADER,
   type Takeback,
@@ -34,7 +35,7 @@ import { cryptoRandom, type DiceRandom, drawRoll } from "./dice";
 import { applyMatchRating, diceAdjustedExpectation, type RatedSide, ratingOf, type SideResult } from "./rating";
 import { SLIDER_LOG_ODDS } from "./elo-handicap";
 import { Logger } from "./log";
-import { checkPayloadSize, PayloadError, type PlyDice, readPlyDice, rewindLastPly } from "./payload";
+import { checkPayloadSize, PayloadError, type PlyDice, preserveCompletedGames, readPlyDice, resignGame, rewindLastPly } from "./payload";
 import { SERVICE_NAME } from "./version";
 
 /**
@@ -232,6 +233,7 @@ interface SocketTag {
   accountID: string;
   /** Access-token expiry (ms); a socket past it is closed with 4401 on the next send. */
   exp: number;
+  resignOutOfTurn?: boolean;
 }
 
 /** Match event → WebSocket `match.event` (REFERENCE.md "WebSocket"). */
@@ -415,6 +417,7 @@ export class MatchRoom extends DurableObject<Env> {
       ...(m.end_reason !== null ? { endReason: m.end_reason } : {}),
       ...(m.is_ended && m.rating_state !== null ? { rated: m.rating_state === "rated" } : {}),
       ...(m.starter_rule === "loser" ? { starterRule: "loser" as const } : {}),
+      canResignOutOfTurn: viewerSeat !== undefined && viewerSeat !== m.current_seat && this.supportsOutOfTurnResign(m, seats),
       takeback: this.takebackView(m, seats, viewerSeat),
     };
   }
@@ -462,10 +465,21 @@ export class MatchRoom extends DurableObject<Env> {
     return { state: m.takeback_state === "asked" ? "incoming" : "none", done };
   }
 
+  private supportsOutOfTurnResign(m: MatchRow, seats: SeatRow[]): boolean {
+    if (m.is_ended || m.current_seat === null || !seats.every(s =>
+      s.status === "active" && !s.deleted && s.features?.split(",").includes(FEATURE_RESIGN_OUT_OF_TURN))) return false;
+    // A seat can have a preview build connected alongside a newer device.
+    return this.ctx.getWebSockets().every(ws => {
+      const tag = ws.deserializeAttachment() as SocketTag | null;
+      return !tag || tag.resignOutOfTurn === true;
+    });
+  }
+
   /** Remember what the seat's app can do (only a change writes). */
   private noteFeatures(seat: SeatRow, features: string | undefined): void {
     if (features === undefined) return;
-    const clean = features.slice(0, 200);
+    const tokens = features.split(",").map(token => token.trim());
+    const clean = [FEATURE_TAKEBACK, FEATURE_RESIGN_OUT_OF_TURN].filter(token => tokens.includes(token)).join(",");
     if ((seat.features ?? "") === clean) return;
     this.sql.exec("UPDATE seats SET features = ? WHERE seat = ?", clean, seat.seat);
   }
@@ -518,6 +532,71 @@ export class MatchRoom extends DurableObject<Env> {
       return this.snapshot(accountID);
     });
     if (fx.event) await this.changed(fx.event);
+    return result;
+  }
+
+  /** Resignation is tied to the game index and can come from either active seat. */
+  async resign(accountID: string, gameIndex: number, features = ""): Promise<RoomResult<MatchSnapshot>> {
+    const fx: { event?: MatchEventName } = {};
+    const result = await this.run("resign", () => {
+      const m = this.requireMatch();
+      const seat = this.seatOf(accountID);
+      const stale = () => new RoomError("stale_revision", "That game is no longer in progress.", "gameIndex");
+      if (m.is_ended) throw stale();
+      this.noteFeatures(seat, features);
+      const seats = this.seats();
+      const other = seats.find((s) => s.seat !== seat.seat);
+      if (seat.status !== "active" || !other?.player_id || other.status !== "active" || other.deleted) {
+        throw new RoomError("forbidden", "Both players must join before resigning a game.");
+      }
+
+      const winner = other.color as Color;
+      const loser = seat.color as Color;
+      let plan;
+      try {
+        plan = resignGame(m.data, {
+          variant: m.variant,
+          targetWins: m.target_wins,
+          startingPlayer: m.starting_player as Color,
+          colorByPlayerID: { [accountID]: loser, [other.player_id]: winner },
+          loserStarts: m.starter_rule === "loser",
+        }, gameIndex, winner);
+      } catch (e) {
+        if (!(e instanceof PayloadError)) throw e;
+        throw new RoomError(e.tooLarge ? "payload_too_large" : "bad_request", e.message, "data");
+      }
+      if (!plan) throw stale();
+      if (seat.seat !== m.current_seat && !this.supportsOutOfTurnResign(m, seats)) {
+        throw new RoomError("not_your_turn", "Both clients must support resignation outside your turn.");
+      }
+
+      this.ctx.storage.transactionSync(() => {
+        this.storeData(m, seat, "resign", plan.data);
+        this.sql.exec("UPDATE match SET takeback_state = NULL, takeback_by = NULL WHERE id = 1");
+        // Keep only the confirmed dice. A speculative opening roll may belong to a
+        // different starter from the one determined by resignation.
+        this.sql.exec(
+          "DELETE FROM rolls WHERE game_index > ? OR (game_index = ? AND ply_index >= ?)",
+          gameIndex, gameIndex, plan.plyCount,
+        );
+        if (plan.nextStarter === null) {
+          this.sql.exec("UPDATE seats SET status = 'done', outcome = CASE WHEN seat = ? THEN 'lost' ELSE 'won' END", seat.seat);
+          this.endMatchRow();
+          fx.event = "matchEnded";
+        } else {
+          const nextSeat = plan.nextStarter === loser ? seat.seat : other.seat;
+          this.sql.exec("UPDATE match SET current_seat = ? WHERE id = 1", nextSeat);
+          this.sql.exec("DELETE FROM requests");
+          this.startTurnClock();
+          fx.event = nextSeat === m.current_seat ? "turnSaved" : "turnEnded";
+        }
+      });
+      return this.snapshot(accountID);
+    });
+    if (fx.event) {
+      await this.changed(fx.event);
+      if (result.ok && fx.event === "matchEnded") result.value = this.snapshot(accountID);
+    }
     return result;
   }
 
@@ -735,10 +814,10 @@ export class MatchRoom extends DurableObject<Env> {
       const seat = this.seatOf(accountID);
       this.noteFeatures(seat, features);
       if (this.isRepeat(m, seat, op, input)) return this.snapshot(accountID);
-      this.checkInTurnWrite(m, seat, input);
+      const data = this.checkInTurnWrite(m, seat, input);
       const other = 1 - seat.seat;
       this.ctx.storage.transactionSync(() => {
-        this.storeData(m, seat, op, input.data);
+        this.storeData(m, seat, op, data);
         this.sql.exec("UPDATE match SET takeback_state = NULL, takeback_by = NULL WHERE id = 1");
         if (op === "endTurn") {
           this.sql.exec("UPDATE match SET current_seat = ? WHERE id = 1", other);
@@ -779,9 +858,9 @@ export class MatchRoom extends DurableObject<Env> {
         if (input.data === undefined) throw new RoomError("bad_request", "data is required in turn.", "data");
         const write = { baseRevision: input.baseRevision, data: input.data };
         if (this.isRepeat(m, seat, "quit", write)) return this.snapshot(accountID);
-        this.checkInTurnWrite(m, seat, write);
+        const data = this.checkInTurnWrite(m, seat, write);
         this.ctx.storage.transactionSync(() => {
-          this.storeData(m, seat, "quit", write.data);
+          this.storeData(m, seat, "quit", data);
           this.quitSeat(seat.seat);
         });
       } else {
@@ -992,15 +1071,18 @@ export class MatchRoom extends DurableObject<Env> {
    * revision (same op, same bytes, built on the revision before) → answer, no change.
    */
   private isRepeat(m: MatchRow, seat: SeatRow, op: string, input: WriteInput): boolean {
-    return (
-      input.baseRevision === m.revision - 1 &&
-      m.last_write_seat === seat.seat &&
-      m.last_write_op === op &&
-      m.data === input.data
-    );
+    if (input.baseRevision !== m.revision - 1 || m.last_write_seat !== seat.seat || m.last_write_op !== op) return false;
+    if (m.data === input.data) return true;
+    // The stored write may include extensions restored for this older client.
+    try {
+      return preserveCompletedGames(m.data, input.data) === m.data;
+    } catch (e) {
+      if (e instanceof PayloadError) return false;
+      throw e;
+    }
   }
 
-  private checkInTurnWrite(m: MatchRow, seat: SeatRow, input: WriteInput): void {
+  private checkInTurnWrite(m: MatchRow, seat: SeatRow, input: WriteInput): string {
     if (m.is_ended) throw new RoomError("match_ended", "The match is over.");
     if (m.current_seat !== seat.seat) throw new RoomError("not_your_turn", "Not your turn.");
     if (seat.status !== "active") throw new RoomError("forbidden", "Accept the match first.");
@@ -1008,14 +1090,17 @@ export class MatchRoom extends DurableObject<Env> {
       throw new RoomError("stale_revision", `baseRevision ${input.baseRevision} is not the current ${m.revision}.`);
     }
     let next: PlyDice;
+    let data: string;
     try {
       checkPayloadSize(input.data);
-      next = readPlyDice(input.data);
+      data = preserveCompletedGames(m.data, input.data);
+      next = readPlyDice(data);
     } catch (e) {
       if (e instanceof PayloadError && e.tooLarge) throw new RoomError("payload_too_large", e.message, "data");
       throw new RoomError("bad_request", (e as Error).message, "data");
     }
     this.verifyDice(readPlyDice(m.data), next, seat.color);
+    return data;
   }
 
   /**
@@ -1312,9 +1397,10 @@ export class MatchRoom extends DurableObject<Env> {
       this.closeWith(server, 4403, "forbidden", "Not a participant.");
       return new Response(null, { status: 101, webSocket: client });
     }
-    this.noteFeatures(seat, request.headers.get(FEATURES_HEADER) ?? undefined);
+    const features = request.headers.get(FEATURES_HEADER) ?? "";
+    this.noteFeatures(seat, features);
     this.ctx.acceptWebSocket(server, [accountID]);
-    server.serializeAttachment({ accountID, exp } satisfies SocketTag);
+    server.serializeAttachment({ accountID, exp, resignOutOfTurn: features.split(",").some(s => s.trim() === FEATURE_RESIGN_OUT_OF_TURN) } satisfies SocketTag);
     server.send(JSON.stringify({ type: "hello", matchID: m.match_id, revision: m.revision, serverTime: this.now() }));
     return new Response(null, { status: 101, webSocket: client });
   }

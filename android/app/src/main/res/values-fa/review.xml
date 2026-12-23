@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_title">مرور بازی</string>
+    <string name="review_both">هر دو بازیکن</string>
+    <string name="review_mistakes_only">فقط اشتباه‌ها</string>
+    <string name="review_no_mistakes">اشتباهی برای تمرین وجود ندارد.</string>
+    <string name="review_no_turns">این بازیکن نوبت ثبت‌شده‌ای ندارد.</string>
+    <string name="review_empty">این بازی هیچ نوبت تکمیل‌شده‌ای ندارد.</string>
+    <string name="review_error">تحلیل این بازی ممکن نبود.</string>
+    <string name="review_progress">در حال تحلیل بازی (%1$d از %2$d نوبت)…</string>
+    <string name="review_before">پیش از حرکت</string>
+    <string name="review_played">حرکت انجام‌شده</string>
+    <string name="review_best">بهترین حرکت</string>
+    <string name="review_previous">قبلی</string>
+    <string name="review_next">بعدی</string>
+    <string name="review_browse_count">%1$d از %2$d</string>
+    <string name="review_sound">حرکت درست</string>
+    <string name="review_inaccuracy">بی‌دقتی</string>
+    <string name="review_mistake">اشتباه</string>
+    <string name="review_blunder">اشتباه فاحش</string>
+    <string name="review_loss">امتیاز از دست‌رفتهٔ مورد انتظار: %1$.2f</string>
+    <string name="review_turn">نوبت %1$d، %2$s (%3$s)، تاس‌ها: %4$d و %5$d</string>
+    <string name="review_practice">تمرین اشتباه‌ها</string>
+    <string name="review_practice_count">تمرین اشتباه‌ها (%1$d)</string>
+    <string name="review_method">هر حرکت با بهترین حرکتی مقایسه می‌شود که مدل روی دستگاه برای همان تاس‌ها پیدا می‌کند.</string>
+    <string name="review_exercise">تمرین %1$d از %2$d</string>
+    <string name="review_practice_complete">تمرین تمام شد</string>
+    <string name="review_back_to_review">بازگشت به مرور بازی</string>
+    <string name="review_solution_displayed">بهترین حرکت نمایش داده شد</string>
+    <string name="review_grade_error">ارزیابی این حرکت ممکن نبود.</string>
+    <string name="review_grade_best">بهترین حرکت!</string>
+    <string name="review_grade_good">حرکت خوبی بود!</string>
+    <string name="review_grade_close">نزدیک بود! سعی کن حرکت بهتری پیدا کنی.</string>
+    <string name="review_grade_try">حرکت دیگری را امتحان کن.</string>
+    <string name="review_ready_to_check">حرکتت آمادهٔ ارزیابی است</string>
+    <string name="review_try_again">دوباره امتحان کن</string>
+    <string name="review_show_solution">نمایش بهترین حرکت</string>
+    <string name="review_skip">رد کردن</string>
+</resources>

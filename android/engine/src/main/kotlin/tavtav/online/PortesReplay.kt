@@ -12,10 +12,7 @@ fun MatchPayload.replayPortes(index: Int = games.lastIndex): Position {
     require(variant == "portes")
     val game = games[index]
     val start = if (starter(index) == "W") Side.WHITE else Side.BLACK
-    val plies = game.plies.map { ply ->
-        CompletedTurn(Roll(ply.die1, ply.die2), ply.halfMoves.map { (from, to) -> Step(from, to) })
-    }
-    val position = replayTurns(start, plies)
+    val position = replayTurns(start, game.completedTurns())
     val winner = when (game.winnerRaw) {
         "W" -> Side.WHITE
         "B" -> Side.BLACK
@@ -23,12 +20,16 @@ fun MatchPayload.replayPortes(index: Int = games.lastIndex): Position {
     }
     require(game.drawn != true)
     if (game.resigned == true) {
-        val mover = if (plies.size % 2 == 0) start else start.opponent
-        require(position.winner == null && winner == mover.opponent && (game.points ?: 1) == 1)
+        // Either seat may resign. No synthetic move is added to the recorded position.
+        require(position.winner == null && winner != null && (game.points ?: 1) == 1)
     } else {
         require(position.winner == winner && (winner == null || position.points == (game.points ?: 1))) {
             "Result does not match the recorded game"
         }
     }
     return position
+}
+
+fun GameLog.completedTurns(): List<CompletedTurn> = plies.map { ply ->
+    CompletedTurn(Roll(ply.die1, ply.die2), ply.halfMoves.map { (from, to) -> Step(from, to) })
 }

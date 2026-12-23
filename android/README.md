@@ -1,16 +1,16 @@
-# Android · Portes and staging accounts
+# Android · Portes and staging matches
 
 The first playable build (#373) runs a single game against the offline Portes
 model. You play White. Roll for the start, then the starter gets a fresh roll.
 Tap a source and target or drag. Choose the intermediate point if two paths
 hit different checkers. Undo reverses one gesture, even a multi-die drag.
-Use Done to confirm the final checker as well. The overflow menu opens My
+The turn finishes automatically after the last checker move. The overflow menu opens My
 games, starts a new game and enables an optional round bear-off button.
 
 The app targets API 36 with a minimum of Android 8.0 (API 26). The debug
 package is `dev.tavtav.android.debug`. Only the debug build requests network access.
-This build covers one computer strength. Online play, the remaining variants,
-analysis and the full settings screen are outside this first milestone.
+This build covers one computer strength and live Portes on staging. The remaining
+variants, analysis and the full settings screen are outside this first milestone.
 
 ## Staging accounts
 
@@ -50,10 +50,80 @@ Use a test account on staging. Production accounts and ratings are separate.
   versions independently. Both platforms honor the starter rule stored
   with the match. A 426 response asks the player to update the app.
 
+## Playing with an iPhone on staging (#374)
+
+Use the iPhone Debug build with Staging selected and the debug APK on the
+Android emulator. Use distinct player identities, for example Google on iOS
+and Apple on Android. Using the same provider account twice signs in as the
+same player. Pick a player name on each device.
+
+1. On iOS, open Play Online → New game → Portes → Single game → Invite a
+   friend. Note the code and tap Start playing.
+2. In the Android overflow menu, open Online account → Play online → Join an
+   iPhone player. Enter the code, tap Check code, confirm the opponent and
+   length, then tap Join game.
+3. Roll on either device. Confirm that both screens show the same dice
+   and mover. Select and deselect, drag a checker and undo a partial turn.
+   A completed turn is submitted automatically.
+   Repeat in the other direction. Back returns to the lobby without resigning.
+4. For a second match, reverse the invitation and try Best of 3. Check the
+   next starter, score, takeback before rolling and a dice strength change.
+
+`LobbyService` checks the preview and both seats. `OnlineGames` holds a
+`LiveMatch` across rotation. It serializes snapshots and writes, uses a
+WebSocket for match events and hands, and refreshes over HTTPS at startup
+and after interruptions. A hand is ephemeral. A preview is separate from
+the confirmed game log. The server supplies the dice, with 21 ordered
+roll scores from the Portes model when weighting is active.
+
+Keep the local turn and Undo when the confirmed position, mover and roll
+are unchanged. After process death restore the confirmed board and the
+server roll. Clear any stale local preview. If a submission loses its response,
+read the authoritative snapshot before allowing another submission.
+Reject a saved screen route if the signed-in player changed.
+
+Each device uses its own Auto-roll preference. In online play the active
+player's dice roll after a short delay, unless a takeback is pending. Either
+player may manually tap the dice for an opening roll. A server-side
+resignation settles the current game for either player without writing the
+other player's unconfirmed moves.
+
+Finished Portes games can be reopened from the online lobby. Analysis
+replays confirmed turns with the bundled one-ply model and allows practice
+of either player's mistakes. The offline history opens the same analysis.
+The drill grades a completed move immediately. A player can retry an
+incorrect attempt or continue after a successful one.
+
+### Disposable Android opponent for staging
+
+The opt-in `StagingPlayerSetupTest` fixture lives in the instrumentation
+APK. The regular app has no guest login. Use a signed-out emulator with
+the current debug and test APKs installed. With a single emulator attached,
+run these commands from the repository root.
+
+```sh
+runner=dev.tavtav.android.debug.test/androidx.test.runner.AndroidJUnitRunner
+fixture=tavtav.android.auth.StagingPlayerSetupTest
+adb -e shell am instrument -w -r -e stagingPlayer prepare -e class "$fixture" "$runner"
+# Paste just the public invitationDigest from the test result when prompted.
+read -r digest
+gh workflow run server.yml --ref "$(git branch --show-current)" -f environment=staging-test-player -f invitation_digest="$digest"
+# Wait for the staging-test-player job to succeed, then redeem within ten minutes.
+adb -e shell am instrument -w -r -e stagingPlayer redeem -e class "$fixture" "$runner"
+```
+
+The emulator keeps the invitation in its own encrypted vault. The workflow
+uses only its digest to provision a new staging player with a unique name.
+The normal refresh endpoint exchanges it once for a regular staging session.
+The test refuses to replace a signed-in player. Signing out discards access
+to this unlinked profile. The profile remains in staging until deleted.
+Test provider sign-in separately before release.
+
 ## Online match records
 
-The engine package `tavtav.online` reads the same records as Swift. The
-online screen and network synchronization are separate work under #374.
+The engine package `tavtav.online` reads the same records as Swift.
+`OnlinePortes` reconstructs each turn and prepares opening, preview,
+end-turn and end-match writes. The caller supplies the current revision.
 
 - `MatchSnapshot` reads the server response, including the seats, deadline,
   last roll, handicap, requests, takeback count, results and rating changes.
@@ -74,7 +144,10 @@ online screen and network synchronization are separate work under #374.
 scrollable control column beside it in landscape. System Back dismisses a
 sheet or clears a pending selection before leaving the screen. `BoardArt.kt`
 draws the board, checkers and dice. `Board.kt` uses the same slot geometry
-for markers, taps, drag targets and screen-reader actions. The board keeps
+for markers, taps, drag targets and screen-reader actions. Destination outlines
+follow the board's triangle paths with a five-unit rounded stroke. Touch and
+accessibility targets retain the full lane. Remote selections have read-only
+destinations. The board keeps
 its orientation when text uses a right-to-left script. Legal sources and
 destinations expose localized actions. A polite live region announces the
 roll, computer steps and result. Native screen text lives in the five sets
@@ -142,6 +215,9 @@ cd android
 ./gradlew :engine:test
 # On macOS with Swift
 ./tools/replay_exchange.sh
+# Local HTTP test with the Swift and Kotlin clients and an isolated Worker.
+# Install the server dependencies with npm ci in server/ first.
+bash tools/mixed_match.sh
 ```
 
 For the app, set ANDROID_HOME to an Android SDK with platform 36 and build

@@ -64,6 +64,7 @@ export const CONTRACT_ROUTES: Route[] = [
   r("POST", "/v1/matches/:matchID/quit", "#286", "required", "quit (in or out of turn) → MatchSnapshot"),
   r("POST", "/v1/matches/:matchID/requests", "#286", "required", "sendRequest (out of turn, opaque)"),
   r("POST", "/v1/matches/:matchID/takeback", "#317", "required", "Ask for / accept / decline a take-back of the last move → MatchSnapshot"),
+  r("POST", "/v1/matches/:matchID/resign", "#286", "required", "Concede the current game → MatchSnapshot"),
   r("POST", "/v1/matches/:matchID/dice", "#286", "required", "Change the shared dice slider → DiceHandicap"),
   r("POST", "/v1/matches/:matchID/roll", "#286", "required", "Server draws the turn's dice → RollRecord"),
   r("GET", "/v1/matches/:matchID/socket", "#286", "required", "WebSocket upgrade: live match events"),

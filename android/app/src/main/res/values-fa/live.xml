@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_play">بازی آنلاین</string>
+    <string name="live_back">بازگشت به بازی‌های آنلاین</string>
+    <string name="live_wait">در انتظار %1$s</string>
+    <string name="live_other">حریف</string>
+    <string name="live_loading">در حال باز کردن بازی…</string>
+    <string name="live_offline">در حال اتصال دوباره…</string>
+    <string name="live_failed">بازی به‌روز نشد. دوباره تلاش کن.</string>
+    <string name="live_changed">بازی تغییر کرد. صفحهٔ بازی به‌روز است.</string>
+    <string name="live_expired">دوباره وارد شو</string>
+    <string name="live_ended">مسابقه تمام شد</string>
+    <string name="live_not_played">بدون نتیجه</string>
+    <string name="live_timeout">وقت تمام شد</string>
+    <string name="live_score">بازی %1$d · %2$d–%3$d</string>
+    <string name="live_resign">تسلیم</string>
+    <string name="live_resign_title">این بازی را واگذار می‌کنی؟</string>
+    <string name="live_resign_body">حریفت یک امتیاز می‌گیرد. اگر مسابقه ادامه پیدا کند، بازی بعدی را بازی می‌کنی.</string>
+    <string name="live_takeback">درخواست پس گرفتن نوبت</string>
+    <string name="live_asked">درخواست پس گرفتن نوبت فرستاده شد</string>
+    <string name="live_declined">درخواست پس گرفتن نوبت رد شد</string>
+    <string name="live_incoming">اجازه می‌دهی %1$s نوبت قبلی‌اش را دوباره بازی کند؟</string>
+    <string name="live_yes">قبول</string>
+    <string name="live_no">رد</string>
+    <string name="live_weight">تاس‌های وزن‌دار</string>
+    <string name="live_fair">تاس‌های منصفانه</string>
+    <string name="live_level">%1$s · سطح %2$d</string>
+    <string name="live_apply">اعمال</string>
+    <string name="live_you_start">برای شروع تاس بریز</string>
+    <string name="live_rated">رتبهٔ %1$d (%2$+d)</string>
+    <string name="live_rival_roll">%1$s تاس می‌ریزد</string>
+    <string name="live_problem">این مسابقه باز نشد.</string>
+    <string name="live_more">گزینه‌های مسابقه</string>
+    <string name="live_undo_request">می‌خواهی درخواست کنی نوبت قبلی‌ات را دوباره بازی کنی؟</string>
+    <string name="live_undo_note">اگر حریفت قبول کند، با همان تاس‌ها بازی می‌کنی.</string>
+    <string name="live_ask">درخواست</string>
+    <string name="live_next">بازی بعدی</string>
+    <string name="live_win_game">%1$s بازی %2$d را برد</string>
+    <string name="live_wait_start">منتظر بمان تا حریفت بازی را باز کند.</string>
+    <string name="live_tap_dice">برای انداختن تاس، روی تاس‌ها بزنید</string>
+    <string name="live_sending">در حال ارسال حرکت…</string>
+    <string name="live_review">تحلیل و تمرین</string>
+    <string name="live_review_game">بازی %1$d · تحلیل و تمرین</string>
+    <string name="live_resign_wait">تا زمانی که حریفتان برنامه را به‌روزرسانی کند، می‌توانید در نوبت خودتان تسلیم شوید.</string>
+</resources>

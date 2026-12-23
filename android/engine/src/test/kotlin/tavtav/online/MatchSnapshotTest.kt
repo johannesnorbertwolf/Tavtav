@@ -70,7 +70,7 @@ class MatchSnapshotTest {
         assertEquals("lost", snapshot.participants[1].outcome)
         assertEquals(Rating(1610, false, 37), snapshot.participants[1].rating)
         assertEquals(RatingChange(1610, 1596, -14), snapshot.participants[1].ratingChange)
-        assertNull(assertNotNull(snapshot.lastRoll).weighted)
+        assertEquals(-2, assertNotNull(snapshot.lastRoll).weighted)
     }
 
     @Test

@@ -45,6 +45,9 @@ class MatchPayloadTest {
         assertEquals("B", series.copy(loserStarts = false).starter(1))
         assertEquals(Position.initial(), series.replayPortes(0))
         assertEquals(match.replayPortes(), series.replayPortes())
+        // White resigns during Black's reply. The board keeps White's first ply.
+        val waiting = match.copy(games = listOf(GameLog(listOf(first), winnerRaw = "B", resigned = true)))
+        assertEquals(match.replayPortes(), waiting.replayPortes())
     }
 
     @Test
@@ -82,7 +85,7 @@ class MatchPayloadTest {
         assertFailsWith<IllegalArgumentException> { replay(GameLog(listOf(first.copy(halfMoves = emptyList())))) }
         assertFailsWith<IllegalArgumentException> { replay(GameLog(listOf(first.copy(halfMoves = listOf(listOf(2, 6)))))) }
         assertFailsWith<IllegalArgumentException> { replay(GameLog(listOf(first), winnerRaw = "W")) }
-        assertFailsWith<IllegalArgumentException> { replay(GameLog(listOf(first), winnerRaw = "B", resigned = true)) }
+        assertFailsWith<IllegalArgumentException> { replay(GameLog(listOf(first), winnerRaw = "B", resigned = true, points = 2)) }
     }
 
     @Test
