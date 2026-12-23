@@ -22,7 +22,7 @@ internal enum class LobbyFormat(val targetWins: Int, val label: Int) {
     }
 }
 
-internal enum class LobbyMatchStatus { INCOMING, YOUR_TURN, THEIR_TURN, SENT, OPEN_SEAT }
+internal enum class LobbyMatchStatus { INCOMING, YOUR_TURN, THEIR_TURN, SENT, OPEN_SEAT, FINISHED }
 
 internal data class LobbyMatch(
     val id: String,
@@ -30,7 +30,10 @@ internal data class LobbyMatch(
     val opponent: String?,
     val status: LobbyMatchStatus,
     val code: String?,
+    val updatedAt: Long? = null,
 )
+
+internal data class LobbyFinishedPage(val matches: List<LobbyMatch>, val nextCursor: String?)
 
 internal data class LobbyInvite(val code: String, val format: LobbyFormat)
 internal data class LobbyInvitePreview(val invite: LobbyInvite, val inviter: String)
@@ -70,6 +73,17 @@ internal class LobbyService(private val api: OnlineApi, private val playerId: St
             check(cursor == null || seen.add(cursor))
         } while (cursor != null)
         return rows.values.toList()
+    }
+
+    suspend fun finishedMatches(cursor: String? = null): LobbyFinishedPage {
+        val path = "matches?state=ended" + cursor?.let { "&cursor=${encode(it)}" }.orEmpty()
+        val page = api.get(path)
+        val matches = page.getAsJsonArray("matches").mapNotNull { element ->
+            parseMatch(element.asJsonObject, finished = true)
+        }
+        val nextCursor = page.text("nextCursor")
+        check(nextCursor == null || nextCursor != cursor)
+        return LobbyFinishedPage(matches, nextCursor)
     }
 
     suspend fun preview(raw: String): LobbyInvitePreview {
@@ -141,15 +155,24 @@ internal class LobbyService(private val api: OnlineApi, private val playerId: St
         return id
     }
 
-    private fun parseMatch(row: JsonObject): LobbyMatch? {
+    private fun parseMatch(row: JsonObject, finished: Boolean = false): LobbyMatch? {
         val format = LobbyFormat.from(row) ?: return null
         val id = row.text("matchID")?.takeIf(routeId::matches) ?: return null
         val opponent = row.getAsJsonObject("opponent")
         val opponentId = opponent.text("playerID")
         val challenge = row.getAsJsonObject("challenge")?.text("status")
+        val state = row.text("state")
+        if (finished) {
+            // Ended index rows also include invitations and matches that expired before play.
+            if (state != "ended" || opponentId == null ||
+                row.text("outcome") in listOf(null, "none") || row.text("endReason") == "notPlayed" ||
+                (challenge != null && challenge != "accepted")
+            ) return null
+            return LobbyMatch(id, format, opponent.text("displayName"), LobbyMatchStatus.FINISHED,
+                code = null, updatedAt = row.text("updatedAt")?.toLongOrNull())
+        }
         if (challenge != null && challenge !in listOf("pending", "accepted")) return null
         val code = row.getAsJsonObject("invite")?.text("code")?.takeIf(inviteCode::matches)
-        val state = row.text("state")
         val status = when {
             state == "invited" && opponentId != null -> LobbyMatchStatus.INCOMING
             state !in listOf("yourTurn", "theirTurn", "waitingForOpponent") -> return null

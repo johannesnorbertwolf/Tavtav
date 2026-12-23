@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -15,10 +16,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
 import tavtav.online.DiceHandicap
+import tavtav.online.completedTurns
 import tavtav.portes.Side
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -26,21 +27,17 @@ import kotlin.math.roundToInt
 private enum class MatchDialog { RESIGN, TAKEBACK, DICE }
 
 @Composable
-internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit, signIn: () -> Unit) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(match, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> match.start()
-                Lifecycle.Event.ON_STOP -> match.stop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); match.stop() }
+internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit, signIn: () -> Unit,
+                         autoRoll: Boolean, changeAutoRoll: (Boolean) -> Unit) {
+    LifecycleResumeEffect(match) {
+        match.start()
+        onPauseOrDispose { match.stop() }
     }
     val ui = match.state
-    val error = match.problem
+    // A GET may have unlocked an unsent local turn after losing the final write.
+    val unsent = ui?.myTurn == true && !ui.board.busy &&
+        ui.board.turn?.let { it.complete && it.played.isNotEmpty() } == true
+    val error = match.problem ?: R.string.live_failed.takeIf { unsent }
     BackHandler {
         val source = ui?.board?.selected
         if (source != null && !ui.board.busy) match.point(source) else back()
@@ -49,7 +46,7 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
         if (error != null) {
             val expired = error == R.string.auth_expired
             Text(stringResource(error), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-            TextButton(onClick = if (expired) signIn else match::refresh) {
+            TextButton(onClick = if (expired) signIn else match::retry) {
                 Text(stringResource(if (expired) R.string.live_expired else R.string.retry))
             }
         } else if (match.disconnected && ui?.snapshot?.isEnded != true) {
@@ -80,8 +77,27 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
     val theirScore = ui.payload.score(peer.color)
     val gameNumber = ui.payload.games.size
     var menu by remember(match) { mutableStateOf(false) }
-    var dialog by remember(match, gameNumber, ui.payload.games.last().plies.size, snap.isEnded) {
+    var dialog by remember(match, gameNumber, snap.isEnded) {
         mutableStateOf<MatchDialog?>(null)
+    }
+    val reviewable = ui.payload.games.indices.filter { index ->
+        val game = ui.payload.games[index]
+        (snap.isEnded || game.finished) && game.plies.isNotEmpty()
+    }
+    var review by rememberSaveable(match.id) { mutableStateOf<Int?>(null) }
+    review?.takeIf { it in reviewable }?.let { index ->
+        val log = ui.payload.games[index]
+        val starter = if (ui.payload.starter(index) == "W") Side.WHITE else Side.BLACK
+        BackHandler { review = null }
+        PortesReview(starter, remember(log) { log.completedTurns() }, board.localSide, bearButton) { review = null }
+        return
+    }
+    // Leaving the board, pausing the app, or opening any modal cancels the delay.
+    val pending = if (menu || dialog != null) null else match.automaticTurn(autoRoll)
+    LaunchedEffect(match, pending, autoRoll) {
+        if (pending == null) return@LaunchedEffect
+        delay(if (pending.pass) 650L else 1_500L)
+        match.performAutomatic(pending, autoRoll)
     }
     val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,11 +115,15 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
                         Text("•••", Modifier.clearAndSetSemantics { contentDescription = options })
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.settings_auto_roll)) },
+                            modifier = Modifier.semantics {
+                                role = Role.Switch
+                                toggleableState = androidx.compose.ui.state.ToggleableState(autoRoll)
+                            },
+                            trailingIcon = { Switch(checked = autoRoll, onCheckedChange = null) },
+                            onClick = { changeAutoRoll(!autoRoll); menu = false })
                         DropdownMenuItem(text = { Text(stringResource(R.string.live_weight)) },
                             onClick = { menu = false; dialog = MatchDialog.DICE })
-                        if (ui.canResign) DropdownMenuItem(
-                            text = { Text(stringResource(R.string.live_resign), color = MaterialTheme.colorScheme.error) },
-                            onClick = { menu = false; dialog = MatchDialog.RESIGN })
                     }
                 }
             }
@@ -124,9 +144,10 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
                 board.tumbling -> stringResource(R.string.game_term_rolling)
                 board.canRoll && !ui.myTurn -> stringResource(R.string.live_rival_roll, other)
                 !ui.myTurn -> stringResource(R.string.live_wait, other)
+                board.canRoll && (!autoRoll || match.disconnected) -> stringResource(R.string.live_tap_dice)
                 board.turn == null -> stringResource(R.string.game_term_your_turn)
                 board.turn.complete && board.turn.played.isEmpty() -> stringResource(R.string.game_term_no_move)
-                board.turn.complete -> stringResource(R.string.game_term_done)
+                board.turn.complete -> stringResource(R.string.live_sending)
                 board.choices.isNotEmpty() -> stringResource(R.string.game_term_choose_intermediate)
                 board.selected != null -> stringResource(R.string.game_term_choose_destination)
                 else -> stringResource(R.string.game_term_pick_checker)
@@ -147,7 +168,6 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
             if (snap.isEnded) {
                 if (snap.endReason == "timeout") Text(stringResource(R.string.live_timeout))
                 local.ratingChange?.let { Text(stringResource(R.string.live_rated, it.after, it.delta)) }
-                Button(onClick = back, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.live_back)) }
             } else {
                 if (gameNumber > 1 && ui.payload.games.last().plies.isEmpty() && board.turn == null) {
                     val previous = ui.payload.games[gameNumber - 2]
@@ -171,32 +191,41 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
                     "asked" -> Text(stringResource(R.string.live_asked))
                     "declined" -> Text(stringResource(R.string.live_declined))
                 }
-                if (board.canRoll || board.tumbling) {
-                    Button(match::roll, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = board.canRoll) {
-                        Text(stringResource(R.string.roll_dice))
-                    }
-                } else if (ui.myTurn && board.turn != null) {
-                    if (bearButton && board.bearSources.isNotEmpty()) {
-                        val source = board.bearSource
-                        OutlinedButton({
-                            if (source != null) match.move(source, board.localSide.tray)
-                        }, enabled = source != null && !board.busy) { Text(stringResource(R.string.game_term_bear_off)) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (bearButton && board.bearSources.isNotEmpty()) {
+                    val source = board.bearSource
+                    OutlinedButton({
+                        if (source != null) match.move(source, board.localSide.tray)
+                    }, enabled = source != null && !board.busy) { Text(stringResource(R.string.game_term_bear_off)) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (ui.myTurn && board.turn != null) {
                         OutlinedButton(match::undo, Modifier.weight(1f).heightIn(min = 52.dp),
                             enabled = board.turn.canUndo && !board.busy, contentPadding = PaddingValues(8.dp)) {
                             Text(stringResource(R.string.game_term_undo), textAlign = TextAlign.Center)
                         }
-                        Button({ match.confirm() }, Modifier.weight(1f).heightIn(min = 52.dp),
-                            enabled = board.turn.complete && !board.busy, contentPadding = PaddingValues(8.dp)) {
-                            Text(stringResource(if (board.turn.complete && board.turn.played.isEmpty())
-                                R.string.pass_turn else R.string.game_term_done), textAlign = TextAlign.Center)
-                        }
                     }
+                    TextButton({ dialog = MatchDialog.RESIGN }, Modifier.weight(1f).heightIn(min = 52.dp),
+                        enabled = ui.canResign && !board.busy,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                        Text(stringResource(R.string.live_resign), textAlign = TextAlign.Center)
+                    }
+                }
+                if (!ui.myTurn && !ui.canResign) {
+                    Text(stringResource(R.string.live_resign_wait), style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center)
                 }
                 if (dice.whiteLevel != 0) TextButton({ dialog = MatchDialog.DICE }) {
                     Text(weightLabel(dice.whiteLevel, local.color, you, other))
                 }
+            }
+            for (index in reviewable.reversed()) {
+                OutlinedButton({ review = index }, Modifier.fillMaxWidth()) {
+                    Text(if (gameNumber == 1) stringResource(R.string.live_review)
+                        else stringResource(R.string.live_review_game, index + 1), textAlign = TextAlign.Center)
+                }
+            }
+            if (snap.isEnded) {
+                Button(onClick = back, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.live_back)) }
             }
         }
     }
@@ -242,7 +271,7 @@ internal fun OnlineBoard(match: LiveMatch, bearButton: Boolean, back: () -> Unit
                 confirmButton = {
                     TextButton({
                         dialog = null
-                        if (resign) match.confirm(resign = true) else match.takeback("ask")
+                        if (resign) match.resign(gameNumber - 1) else match.takeback("ask")
                     }, enabled = !board.busy) { Text(stringResource(if (resign) R.string.live_resign else R.string.live_ask)) }
                 },
                 dismissButton = { TextButton({ dialog = null }) { Text(stringResource(R.string.cancel)) } })

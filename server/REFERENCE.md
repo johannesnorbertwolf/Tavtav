@@ -31,10 +31,10 @@ iOS app ──HTTPS /v1/…──► Worker (src/index.ts) ──► D1 "DB": ac
 - **D1** — what must be queried across matches: accounts + sign-in identities and each
   player's lobby rows (`match_index`, written by the MatchRoom after each state change).
   The MatchRoom stays the source of truth; the index may lag by one write.
-- The **match payload stays opaque**: the server stores the app's `OnlineMatchPayload` bytes
-  as-is. What the server must know (turn holder, outcomes, dice slider, rolls) lives in the
-  envelope and the room's own tables. #286 may read exactly one thing from the payload: the
-  dice of newly appended plies, to check them against the roll log ("Server dice").
+- The server stores ordinary writes of the app's `OnlineMatchPayload` as-is after verifying
+  their ply dice against the roll log ("Server dice"). Turn holder, match outcomes, dice
+  slider and rolls live in the room's own tables. Take-back and resignation edit the stored
+  game logs without replaying moves.
 
 ### Free-plan budget
 
@@ -136,6 +136,7 @@ Every endpoint is in the route table (`src/routes.ts`); until its ticket lands i
 | `POST /v1/matches/{id}/quit` | auth | `QuitRequest` → `MatchSnapshot` | `quit` | **#286 ✓** |
 | `POST /v1/matches/{id}/requests` | auth | `SendRequestRequest` → 202 `{id}` | `sendRequest` | **#286 ✓** |
 | `POST /v1/matches/{id}/takeback` | auth | `TakebackRequest` → `MatchSnapshot` (409 `takeback_unavailable`) | take back (#317) | **#317 ✓** |
+| `POST /v1/matches/{id}/resign` | auth | `ResignRequest {gameIndex}` → `MatchSnapshot` (409 `stale_revision` if the game is gone) | concede the current game | **#286 ✓** |
 | `POST /v1/matches/{id}/dice` | auth | `DiceChangeRequest` → `DiceHandicap` | shared slider (#272) | **#286 ✓** |
 | `POST /v1/matches/{id}/roll` | auth | `RollRequest` → `RollRecord` | (was local roll) | **#286 ✓** |
 | `GET /v1/matches/{id}/socket` | auth | WebSocket upgrade | GameKit turn events | **#286 ✓** |
@@ -334,12 +335,45 @@ match running (409 `match_ended`) → holds the turn (409 `not_your_turn`) → s
 - **takeback** (#317, `POST /v1/matches/{id}/takeback`, body `{action: ask|accept|decline}`
   → `MatchSnapshot`): the player who just ended a turn may ask the opponent to undo it, until
   the opponent rolls. See "Take back" below.
+- **resign** (`POST /v1/matches/{id}/resign`, body `{gameIndex}` → `MatchSnapshot`):
+  either seated player can concede the named game once both seats are active, even before
+  the initial payload is written. See "Resign a game" below.
 - **load** returns the snapshot; **list** returns `MatchSummary` rows from D1, newest first
   (`updated_at DESC, match_id DESC`), 50 per page, `nextCursor` = `<updatedAt>~<matchID>`;
   `?state=active` = not ended, `ended` = ended; the opponent's name is joined from `accounts`
   (null once deleted). Lobby state per player: `ended` (match over / declined), `invited`
   (my seat not accepted), `yourTurn` (I hold the turn, even before the seat is accepted),
   `waitingForOpponent` (other seat unfilled / invited), else `theirTurn`.
+
+### Resign a game
+
+`gameIndex` is the zero-based index of the last, unfinished game. The room checks it
+against the latest stored log and applies the resignation in one transaction. A request
+for an old or future game, an ended match, or a retry after success returns
+`409 stale_revision` with `path: "gameIndex"`. A preview may advance the payload revision
+while the game index remains current.
+
+Own-turn resignation works without a feature header, including the legacy in-turn writes.
+For out-of-turn resignation both seats must advertise the exact token `resign-out-of-turn`
+in the comma-separated `X-Tavtav-Features` header on match requests and socket upgrades.
+The waiting player's snapshot has `canResignOutOfTurn: true` when available. Clients treat
+a missing or false flag as own-turn only. The room rechecks both seats and the resign POST's
+header at execution and returns `409 not_your_turn` if support is missing. The existing
+Android preview advertises only `takeback`. Neither platform's minimum version changes.
+
+The room uses the stored payload and match metadata to preserve confirmed plies, their rolls,
+and unknown fields. It removes `liveTurn`, drops unconfirmed rolls for the closed game and any
+speculative later roll, and records the opponent as `winnerRaw` with `resigned: true`
+and the implicit one point. If the payload is null, the room builds game 0 from its own match
+and seat rows. Every successful resignation increments the revision and clears pending
+requests and the current take-back state.
+
+The room scores the logged results by points. If the match continues, it appends an empty
+game and starts its clock. The resigner starts under the stored loser-start rule. Legacy
+matches alternate from the first starter by game index, including draws. The room publishes
+`turnEnded` when the holder changes and `turnSaved` otherwise. A decided match publishes
+`matchEnded`, clears the clock, and settles ordinary `won`/`lost` outcomes through the same
+Elo path as `end-match`. Existing push kinds cover the opponent's next turn or match result.
 
 ### Take back (#317)
 
@@ -415,7 +449,7 @@ The roller asks the server for its dice; no client can choose them.
     lying about values; bounds: values in [0, 1], β capped by the hybrid rule. Accepted risk
     for v1 (the slider is a friendly handicap both players see). The room keeps the values
     per roll (`rolls.roll_values`) and logs them with each weighted roll (`match.roll`).
-- **Enforcement** (`src/payload.ts` reads only `games[g].plies[p].die1/die2`): on **every**
+- **Enforcement** (`src/payload.ts` reads `games[g].plies[p].die1/die2`): on every client
   data write (`end-turn`, `save-turn` — a finished game rolls into the next one with a
   save-turn when the winner starts it —, `end-match`, in-turn `quit`) every ply must match the
   roll log for its `(game, ply)` (either order of the two dice) and a ply new since the
@@ -784,7 +818,7 @@ ended, rated match (#281). Change the TS schema, the Swift type and the fixture 
 | `src/rating.ts` | #281 Elo: `eloExpected`, `kFactor`, `ratingDelta`, `computeMatchRating` (pure), `ratingOf` (wire form), `applyMatchRating` (one guarded D1 batch, exactly once; stores `dice_shift`); #282 `diceAdjustedExpectation` (weighted-dice matches) |
 | `src/dice.ts` | #286 server dice: crypto fair dice, the hybrid bend port (`turnBeta`, `mirroredBeta`, `rollBeta`, `weightedFaces`), `drawRoll` |
 | `src/elo-handicap.ts` · `src/slider-calibration.json` | #282 Elo ↔ slider: Elo win chance, match ↔ game chance, recommended slider level per variant (generated calibration data) |
-| `src/payload.ts` | #286 reads the plies' dice from a base64 payload (the only payload read) + size check |
+| `src/payload.ts` | #286 reads ply dice and checks payload size, rewinds the last ply for take-back and closes the current game for resignation |
 | `src/accounts.ts` | #285 handlers: sign-in (Apple/Google/dev), refresh, logout, account get/update/delete, display-name rule, session pruning |
 | `src/identity.ts` | Apple/Google identity-token verification (JWKS cache, claims, nonce); `identityDeps` = test seam for `fetch`/`now` |
 | `src/sessions.ts` | Access tokens (HMAC), refresh-token rotation + reuse detection, `authenticate` |

@@ -4,7 +4,7 @@
   "variant": "plakoto",
   "targetWins": 2,
   "startingPlayer": "W",
-  "data": "eyJzY2hlbWFWZXJzaW9uIjoyLCJ0YXJnZXRXaW5zIjoyLCJzdGFydGluZ1BsYXllciI6IlciLCJjb2xvckJ5UGxheWVySUQiOnsiYWNjX2FsaWNlMDAwMSI6IlciLCJhY2NfYm9iMDAwMDAyIjoiQiJ9LCJnYW1lcyI6W3sicGxpZXMiOlt7ImRpZTEiOjMsImRpZTIiOjEsImhhbGZNb3ZlcyI6W1sxLDRdLFsxLDJdXX0seyJkaWUxIjo2LCJkaWUyIjo1LCJoYWxmTW92ZXMiOltbMjQsMThdLFsyNCwxOV1dLCJ3ZWlnaHRlZCI6LTJ9XX1dLCJ2YXJpYW50IjoicGxha290byIsImxpdmVUdXJuIjp7ImdhbWVJbmRleCI6MCwicGx5SW5kZXgiOjIsInBsYXllciI6IlciLCJkaWUxIjo0LCJkaWUyIjoyLCJoYWxmTW92ZXMiOltbNCw4XV0sInNlcSI6N30sImRpY2VIYW5kaWNhcCI6eyJ3aGl0ZUxldmVsIjotMiwicmV2IjoxLCJieSI6IkIifX0=",
+  "data": "eyJzY2hlbWFWZXJzaW9uIjoyLCJ0YXJnZXRXaW5zIjoyLCJzdGFydGluZ1BsYXllciI6IlciLCJjb2xvckJ5UGxheWVySUQiOnsiYWNjX2FsaWNlMDAwMSI6IlciLCJhY2NfYm9iMDAwMDAyIjoiQiJ9LCJnYW1lcyI6W3sicGxpZXMiOlt7ImRpZTEiOjMsImRpZTIiOjEsImhhbGZNb3ZlcyI6W1sxLDRdLFsxLDJdXX0seyJkaWUxIjo2LCJkaWUyIjo1LCJoYWxmTW92ZXMiOltbMjQsMThdLFsyNCwxOV1dLCJ3ZWlnaHRlZCI6LTJ9XSwid2lubmVyUmF3IjoiVyJ9LHsicGxpZXMiOltdLCJ3aW5uZXJSYXciOiJXIiwicmVzaWduZWQiOnRydWV9XSwidmFyaWFudCI6InBsYWtvdG8iLCJkaWNlSGFuZGljYXAiOnsid2hpdGVMZXZlbCI6LTIsInJldiI6MSwiYnkiOiJCIn0sImxvc2VyU3RhcnRzIjp0cnVlfQ==",
   "participants": [
     {
       "playerID": "acc_alice0001",
@@ -44,20 +44,27 @@
   "currentPlayerID": null,
   "isEnded": true,
   "diceHandicap": {
-    "whiteLevel": 0,
-    "rev": 0
+    "whiteLevel": -2,
+    "rev": 1,
+    "by": "B"
   },
   "lastRoll": {
     "gameIndex": 0,
-    "plyIndex": 2,
-    "player": "W",
-    "die1": 4,
-    "die2": 2,
-    "rolledAt": 1795000060000
+    "plyIndex": 1,
+    "player": "B",
+    "die1": 6,
+    "die2": 5,
+    "rolledAt": 1795000060000,
+    "weighted": -2
   },
   "requests": [],
   "createdAt": 1795000000000,
   "updatedAt": 1795000962000,
   "rated": true,
-  "starterRule": "loser"
+  "canResignOutOfTurn": false,
+  "starterRule": "loser",
+  "takeback": {
+    "state": "none",
+    "done": 0
+  }
 }

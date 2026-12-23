@@ -45,6 +45,9 @@ internal data class MatchUi(
     val waitingForStart: Boolean,
 )
 
+/** A delayed action belongs to this exact turn, including any accepted takeback. */
+internal data class AutomaticTurn(val game: Int, val ply: Int, val takebacks: Int, val pass: Boolean)
+
 /** Main-thread owner. Serialize HTTP writes and snapshots, but never block local
  * gestures on a preview. Socket events recover through GET after any interruption. */
 internal class LiveMatch(
@@ -70,6 +73,8 @@ internal class LiveMatch(
     private var handExpiry: Job? = null
     private var refreshing = false
     private var refreshAgain = false
+    private var watchGeneration = 0
+    private var ready by mutableStateOf(false)
     private var submitting = false
     private var uncertain = false
     private var tumbling = false
@@ -84,6 +89,7 @@ internal class LiveMatch(
 
     fun start() {
         if (watchJob != null || state?.snapshot?.isEnded == true) return
+        watchGeneration++
         refresh()
         watchJob = scope.launch {
             launch {
@@ -133,6 +139,8 @@ internal class LiveMatch(
 
     fun stop() {
         hand(null)
+        watchGeneration++
+        ready = false
         watchJob?.cancel()
         watchJob = null
         disconnect()
@@ -150,9 +158,11 @@ internal class LiveMatch(
             try {
                 do {
                     refreshAgain = false
+                    val generation = watchGeneration
                     serial.withLock {
                         try {
                             reload()
+                            if (generation == watchGeneration) ready = true
                             problem = null
                         } catch (e: Exception) { showError(e) }
                     }
@@ -258,9 +268,9 @@ internal class LiveMatch(
         return requireNotNull(api.post("$path/${intent.op}", body))
     }
 
-    /** Never replay a possibly accepted operation. Wait for a fresh authoritative
-     * board before enabling another Done. Queued work belongs to one turn only. */
-    private fun submit(rolling: Boolean = false, block: suspend () -> Unit) {
+    /** Never replay a possibly accepted operation. A resignation belongs to a game,
+     * other writes belong to a single turn within that game. */
+    private fun submit(rolling: Boolean = false, resigning: Boolean = false, block: suspend () -> Unit) {
         val expected = state ?: return
         if (expected.board.busy || expected.snapshot.isEnded) return
         problem = null
@@ -270,9 +280,11 @@ internal class LiveMatch(
         scope.launch {
             try {
                 serial.withLock {
-                    if (expected.payload.games != game.payload.games ||
+                    val changed = if (resigning) expected.payload.games.lastIndex != game.gameIndex else
+                        expected.payload.games != game.payload.games ||
                         expected.snapshot.currentPlayerId != game.snapshot.currentPlayerId ||
-                        expected.snapshot.takeback?.done != game.snapshot.takeback?.done || game.snapshot.isEnded) {
+                        expected.snapshot.takeback?.done != game.snapshot.takeback?.done
+                    if (changed || game.snapshot.isEnded) {
                         problem = R.string.live_changed
                         return@withLock
                     }
@@ -283,7 +295,9 @@ internal class LiveMatch(
                         uncertain = true
                         try {
                             reload()
-                            if (expected.payload.games == game.payload.games && !game.snapshot.isEnded) showError(e)
+                            val stillPending = if (resigning) expected.payload.games.lastIndex == game.gameIndex
+                                else expected.payload.games == game.payload.games && (!rolling || game.pendingRoll == null)
+                            if (stillPending && !game.snapshot.isEnded) showError(e)
                         } catch (recovery: Exception) { showError(recovery) }
                     }
                 }
@@ -311,19 +325,52 @@ internal class LiveMatch(
             }
             api.post("$path/roll", body)
             reload()
-            if (game.myTurn && game.pendingRoll != null) schedulePreview()
+            if (game.myTurn && game.turn?.complete == false) schedulePreview()
         }
     }
 
-    fun confirm(resign: Boolean = false) {
+    fun automaticTurn(autoRoll: Boolean): AutomaticTurn? {
+        val ui = state ?: return null
+        if (!ready || problem != null || !ui.myTurn || ui.board.busy || ui.snapshot.takeback?.state == "incoming") return null
+        val turn = ui.board.turn
+        val pass = turn != null && turn.complete && turn.played.isEmpty()
+        if (!pass && (!autoRoll || !ui.board.canRoll || disconnected)) return null
+        return AutomaticTurn(game.gameIndex, game.plyIndex, ui.snapshot.takeback?.done ?: 0, pass)
+    }
+
+    fun performAutomatic(expected: AutomaticTurn, autoRoll: Boolean) {
+        if (automaticTurn(autoRoll) != expected) return
+        if (expected.pass) finishTurn() else roll()
+    }
+
+    fun retry() {
+        // A failed recovery leaves the board locked until a GET establishes
+        // whether the last turn landed. Never submit that turn twice.
+        val ui = state
+        if (ui != null && !ui.board.busy && ui.myTurn && ui.board.turn?.complete == true) finishTurn()
+        else refresh()
+    }
+
+    private fun finishTurn() {
         val current = state ?: return
-        if (!current.myTurn || current.board.busy || (!resign && current.board.turn?.complete != true)) return
+        if (!current.myTurn || current.board.busy || current.board.turn?.complete != true) return
         hand(null)
         ++edits
         previewJob?.cancel()
         submit {
-            if (!game.myTurn || (!resign && game.turn?.complete != true)) return@submit
-            apply(write(game.confirm(resign)))
+            if (!game.myTurn || game.turn?.complete != true) return@submit
+            apply(write(game.confirm()))
+        }
+    }
+
+    fun resign(gameIndex: Int) {
+        if (state?.canResign != true || game.gameIndex != gameIndex || state?.board?.busy != false) return
+        hand(null)
+        ++edits
+        previewJob?.cancel()
+        submit(resigning = true) {
+            if (!game.canResign) return@submit
+            apply(requireNotNull(api.post("$path/resign", JsonObject().apply { addProperty("gameIndex", gameIndex) })))
         }
     }
 
@@ -349,7 +396,7 @@ internal class LiveMatch(
             delay(350)
             serial.withLock {
                 if (edit != edits || !game.myTurn || game.pendingRoll == null || uncertain) return@withLock
-                // Once sent the write must finish before Done chooses a base revision.
+                // Once sent the preview must finish before the final write takes its revision.
                 previewJob = null
                 try {
                     apply(write(OnlineWrite("save-turn", game.preview(++previewSeq))))
@@ -387,7 +434,7 @@ internal class LiveMatch(
     private fun play(steps: List<Step>) {
         game.playGesture(steps)
         render(keepSelection = false)
-        schedulePreview()
+        if (game.turn?.complete == true) finishTurn() else schedulePreview()
     }
 
     fun undo() {

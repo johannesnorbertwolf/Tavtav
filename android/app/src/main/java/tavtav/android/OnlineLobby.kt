@@ -1,5 +1,6 @@
 package tavtav.android
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -26,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import tavtav.android.auth.AccountFailure
 import tavtav.android.auth.OnlineApi
 import tavtav.android.auth.PlayerAccount
+import java.util.Date
 
 private enum class LobbyPanel { JOIN, CREATE, SHARE, SEARCH }
 
@@ -45,6 +48,10 @@ internal fun OnlineLobby(
     var panel by remember { mutableStateOf<LobbyPanel?>(null) }
     var sharedInvite by remember { mutableStateOf<LobbyInvite?>(null) }
     var matches by remember { mutableStateOf<List<LobbyMatch>?>(null) }
+    var showingFinished by remember { mutableStateOf(false) }
+    var finishedPage by remember { mutableStateOf<LobbyFinishedPage?>(null) }
+    var loadingFinished by remember { mutableStateOf(false) }
+    var finishedError by remember { mutableStateOf<Int?>(null) }
     var expired by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -92,6 +99,24 @@ internal fun OnlineLobby(
     }
 
     fun refresh() { scope.launch { refreshMatches() } }
+
+    fun loadFinished(cursor: String? = null) {
+        if (expired || loadingFinished) return
+        loadingFinished = true
+        finishedError = null
+        scope.launch {
+            try {
+                val page = service.finishedMatches(cursor)
+                finishedPage = if (cursor == null) page else page.copy(
+                    matches = (finishedPage?.matches.orEmpty() + page.matches).distinctBy { it.id },
+                )
+            } catch (error: Exception) {
+                finishedError = errorMessage(error)
+            } finally {
+                loadingFinished = false
+            }
+        }
+    }
 
     fun act(
         missing: Int = R.string.lobby_match_unavailable,
@@ -144,12 +169,34 @@ internal fun OnlineLobby(
                     TextButton(onClick = onBack, enabled = !busy) {
                         Text(stringResource(R.string.lobby_back))
                     }
-                    TextButton(onClick = { refresh() }, enabled = enabled && !refreshing) {
+                    TextButton(
+                        onClick = { if (showingFinished) loadFinished() else refresh() },
+                        enabled = enabled && !(if (showingFinished) loadingFinished else refreshing),
+                    ) {
                         Text(stringResource(R.string.lobby_refresh))
                     }
                 }
             }
             item {
+                TabRow(selectedTabIndex = if (showingFinished) 1 else 0) {
+                    Tab(
+                        selected = !showingFinished,
+                        onClick = { showingFinished = false },
+                        enabled = enabled,
+                        text = { Text(stringResource(R.string.lobby_active)) },
+                    )
+                    Tab(
+                        selected = showingFinished,
+                        onClick = {
+                            showingFinished = true
+                            if (finishedPage == null) loadFinished()
+                        },
+                        enabled = enabled,
+                        text = { Text(stringResource(R.string.lobby_finished)) },
+                    )
+                }
+            }
+            if (!showingFinished) item {
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -183,7 +230,7 @@ internal fun OnlineLobby(
                     }
                 }
             }
-            item {
+            if (!showingFinished) item {
                 Text(
                     stringResource(R.string.lobby_matches),
                     style = MaterialTheme.typography.titleLarge,
@@ -193,14 +240,28 @@ internal fun OnlineLobby(
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
             }
-            if (panel == null && actionError != null) item { LobbyMessage(actionError, isError = true) }
-            if (notice != null) item { LobbyMessage(notice) }
-            if (listError != null && listError != actionError) item { LobbyMessage(listError, isError = true) }
-            if (matches?.isEmpty() == true && listError == null) {
+            if (showingFinished) {
+                if (loadingFinished) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (finishedError != null) item { LobbyMessage(finishedError, isError = true) }
+                if (finishedPage?.matches?.isEmpty() == true &&
+                    finishedPage?.nextCursor == null && finishedError == null && !loadingFinished
+                ) {
+                    item { LobbyMessage(R.string.lobby_no_finished) }
+                }
+            }
+            if (!showingFinished && panel == null && actionError != null) item {
+                LobbyMessage(actionError, isError = true)
+            }
+            if (!showingFinished && notice != null) item { LobbyMessage(notice) }
+            if (!showingFinished && listError != null && listError != actionError) item {
+                LobbyMessage(listError, isError = true)
+            }
+            if (!showingFinished && matches?.isEmpty() == true && listError == null) {
                 item { LobbyMessage(R.string.lobby_no_matches) }
             }
             items(
-                matches.orEmpty().sortedBy { it.status.ordinal },
+                if (showingFinished) finishedPage?.matches.orEmpty()
+                else matches.orEmpty().sortedBy { it.status.ordinal },
                 key = { it.id },
             ) { match ->
                 LobbyMatchCard(
@@ -208,7 +269,8 @@ internal fun OnlineLobby(
                     enabled = enabled,
                     canAccept = enabled && player.nameChosen,
                     onOpen = {
-                        act {
+                        if (match.status == LobbyMatchStatus.FINISHED) currentOpen(match.id)
+                        else act {
                             val id = service.resume(match)
                             if (!expired) currentOpen(id)
                         }
@@ -230,6 +292,15 @@ internal fun OnlineLobby(
                         showPanel(LobbyPanel.SHARE)
                     },
                 )
+            }
+            if (showingFinished) finishedPage?.nextCursor?.let { cursor ->
+                item {
+                    OutlinedButton(
+                        onClick = { loadFinished(cursor) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled && !loadingFinished,
+                    ) { Text(stringResource(R.string.lobby_load_older)) }
+                }
             }
         }
     }
@@ -307,9 +378,11 @@ private fun LobbyMatchCard(
                 LobbyMatchStatus.THEIR_TURN -> R.string.lobby_their_turn
                 LobbyMatchStatus.SENT -> R.string.lobby_waiting_challenge
                 LobbyMatchStatus.OPEN_SEAT -> R.string.lobby_waiting_invite
+                LobbyMatchStatus.FINISHED -> R.string.lobby_finished
             }
+            val date = match.updatedAt?.let { DateFormat.getDateFormat(LocalContext.current).format(Date(it)) }
             Text(
-                stringResource(status),
+                date ?: stringResource(status),
                 color = if (incoming || match.status == LobbyMatchStatus.YOUR_TURN) colors.primary
                     else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
@@ -325,6 +398,8 @@ private fun LobbyMatchCard(
                 }
                 LobbyMatchStatus.YOUR_TURN, LobbyMatchStatus.THEIR_TURN ->
                     TextButton(onOpen, enabled = enabled) { Text(stringResource(R.string.resume_game)) }
+                LobbyMatchStatus.FINISHED ->
+                    TextButton(onOpen, enabled = enabled) { Text(stringResource(R.string.lobby_open_finished)) }
                 LobbyMatchStatus.OPEN_SEAT -> match.code?.let { code ->
                     TextButton({ onShowCode(LobbyInvite(code, match.format)) }, enabled = enabled) {
                         Text(stringResource(R.string.lobby_show_code))

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -168,7 +169,6 @@ private class RemoteDragHistory {
 private val GameUi.boardInteractive: Boolean
     get() = side == localSide && !busy && !finished && !tumbling
 
-private val rollArea = Rect(MID - 72f, MID - 38f, MID + 72f, MID + 38f)
 private val amber = Color(0xFFF4B400)
 
 /**
@@ -188,7 +188,6 @@ internal fun Board(
     val latest by rememberUpdatedState(state)
     val pointAction by rememberUpdatedState(onPoint)
     val dragAction by rememberUpdatedState(onDragMove)
-    val rollAction by rememberUpdatedState(onRoll)
     val handAction by rememberUpdatedState(onHand)
     val dark = isSystemInDarkTheme()
     var drag by remember { mutableStateOf<CheckerDrag?>(null) }
@@ -285,11 +284,6 @@ internal fun Board(
                                     }
                                     if (target != null) {
                                         pointAction(target)
-                                        change.consume()
-                                    } else if (current.ambiguous.isEmpty() && current.canRoll &&
-                                        rollArea.contains(start) && rollArea.contains(location)
-                                    ) {
-                                        rollAction()
                                         change.consume()
                                     }
                                 }
@@ -412,18 +406,17 @@ internal fun Board(
                         },
                 )
             }
-            if (state.canRoll && state.ambiguous.isEmpty()) {
-                val label = stringResource(R.string.roll_dice)
-                Box(
-                    Modifier.absoluteOffset(unit * rollArea.left, unit * rollArea.top)
-                        .size(unit * rollArea.width, unit * rollArea.height)
-                        .semantics {
-                            contentDescription = label
-                            role = Role.Button
-                            onClick { onRoll(); true }
-                        },
-                )
-            }
+        }
+        // Dice are independently tappable: either player can open a game, even
+        // when only the other player will be able to move the checkers.
+        if (state.canRoll && state.ambiguous.isEmpty()) {
+            val label = stringResource(R.string.roll_dice)
+            val width = maxOf(64.dp, unit * 150f)
+            val height = maxOf(48.dp, unit * 90f)
+            Box(Modifier.absoluteOffset(unit * MID - width / 2, unit * MID - height / 2)
+                .size(width, height)
+                .semantics { contentDescription = label }
+                .clickable(role = Role.Button, onClick = onRoll))
         }
     }
 }

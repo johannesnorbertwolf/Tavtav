@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="lobby_active">"فعال"</string>
+    <string name="lobby_finished">"پایان‌یافته"</string>
+    <string name="lobby_no_finished">"هنوز مسابقهٔ پایان‌یافته‌ای در پورتس ندارید."</string>
+    <string name="lobby_load_older">"بارگیری مسابقه‌های قدیمی‌تر"</string>
+    <string name="lobby_open_finished">"باز کردن مسابقهٔ پایان‌یافته"</string>
     <string name="lobby_title">"پورتس آنلاین"</string>
     <string name="lobby_signed_in">"با نام %1$s بازی می‌کنید"</string>
     <string name="lobby_back">"بازگشت"</string>

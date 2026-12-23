@@ -36,7 +36,10 @@ class OnlinePortes(val playerId: String) {
     }
     val myTurn: Boolean get() = state.myTurn
     val canRoll: Boolean get() = state.canRoll
-    val canResign: Boolean get() = myTurn
+    // Resigning is a game-level action. It never gives the waiting player write access.
+    val canResign: Boolean get() = !snapshot.isEnded && !payload.games.last().finished &&
+        (myTurn || snapshot.canResignOutOfTurn) &&
+        snapshot.participants.all { it.status == "active" && it.playerId != null }
     val gameIndex: Int get() = payload.games.lastIndex
     val plyIndex: Int get() = payload.games.last().plies.size
     val pendingRoll: MatchRoll? get() = state.roll

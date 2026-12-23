@@ -27,7 +27,7 @@ public enum ServerAPI {
     /// #317: this build answers take-back requests.
     public static let featureTakeback = "takeback"
     /// The value this build sends in `featuresHeader`.
-    public static let clientFeatures = featureTakeback
+    public static let clientFeatures = featureTakeback + ",resign-out-of-turn"
     /// WebSocket keepalive (answered without waking the match room).
     public static let wsPing = #"{"type":"ping"}"#
     public static let wsPong = #"{"type":"pong"}"#
@@ -391,6 +391,10 @@ public enum ServerAPI {
     }
 
     /// takeback body (#317).
+    public struct ResignRequest: Codable, Equatable, Sendable {
+        public var gameIndex: Int
+    }
+
     public struct TakebackRequest: Codable, Equatable, Sendable {
         public enum Action: String, Codable, Sendable { case ask, accept, decline }
         public var action: Action
@@ -428,6 +432,8 @@ public enum ServerAPI {
         /// Who starts games 2+: "loser" (set at creation while the server's minimum app
         /// version is on, so every device knows the rule) or absent = alternate.
         public var starterRule: String?
+        /// Both players support conceding while the other player moves.
+        public var canResignOutOfTurn: Bool?
         /// #317: absent from servers / matches without take-back.
         public var takeback: Takeback?
 
@@ -451,7 +457,9 @@ public enum ServerAPI {
                                 startingPlayer: Color(rawValue: startingPlayer),
                                 serverDice: diceHandicap.online,
                                 loserStarts: starterRule == "loser",
-                                takeback: takeback.map { OnlineTakeback(state: $0.state.online, done: $0.done) })
+                                canResignOutOfTurn: canResignOutOfTurn ?? false,
+                                takeback: takeback.map { OnlineTakeback(state: $0.state.online, done: $0.done) },
+                                lastRoll: lastRoll)
         }
     }
 

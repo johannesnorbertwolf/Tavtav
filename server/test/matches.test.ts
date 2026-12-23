@@ -68,6 +68,7 @@ async function player(name: string): Promise<Player> {
 }
 
 const b64 = (value: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value))));
+const decode = (data: string) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0))));
 
 /** An OnlineMatchPayload-shaped blob with these plies' dice (the server reads only those). */
 function payload(games: [number, number][][], extra: Record<string, unknown> = {}): string {
@@ -342,6 +343,161 @@ describe("online turn deadline", () => {
     expect(ended.participants[0]?.ratingChange?.delta).toBeLessThan(0);
     expect((await load(b, id)).participants).toEqual(ended.participants);
     expect(await indexRow(id, a.id)).toMatchObject({ state: "ended", outcome: "timeExpired" });
+  });
+});
+
+describe("resign a game", () => {
+  const capable = { "x-tavtav-features": "takeback, resign-out-of-turn" };
+  const resign = (id: string, body: unknown, p?: Player, headers: Record<string, string> = capable) =>
+    call("POST", `/v1/matches/${id}/resign`, body, p?.token, headers);
+  const advertise = (id: string, p: Player, headers: Record<string, string> = capable) =>
+    call("GET", `/v1/matches/${id}`, undefined, p.token, headers).then(res => ok(res, MatchSnapshot));
+
+  it("requires authentication and two active seats, then works before the first payload", async () => {
+    const [a, b, outsider] = await Promise.all([player("Alice"), player("Bob"), player("Sam")]);
+    const open = await ok(await call("POST", "/v1/matches", { variant: "portes", targetWins: 1 }, a.token), MatchSnapshot, 201);
+    await fails(await resign(open.matchID, { gameIndex: 0 }, a), 403, "forbidden");
+    const { matchID: id } = await ok(
+      await call("POST", "/v1/matches", { variant: "portes", targetWins: 1, opponentID: b.id }, a.token),
+      MatchSnapshot, 201,
+    );
+    await fails(await resign(id, { gameIndex: 0 }), 401, "unauthorized");
+    await fails(await resign(id, { gameIndex: 0 }, outsider), 403, "forbidden");
+    for (const seat of [a, b]) await fails(await resign(id, { gameIndex: 0 }, seat), 403, "forbidden");
+    const started = await ok(await call("POST", `/v1/matches/${id}/accept`, undefined, b.token), MatchSnapshot);
+    expect(started.data).toBeNull();
+    await advertise(id, a);
+    for (const gameIndex of [undefined, -1, 0.5, "0"]) {
+      await fails(await resign(id, { gameIndex }, b), 400, "bad_request", "gameIndex");
+    }
+    await fails(await resign(id, { gameIndex: 1 }, b), 409, "stale_revision", "gameIndex");
+    const done = await ok(await resign(id, { gameIndex: 0, data: "untrusted" }, b), MatchSnapshot);
+    expect(done).toMatchObject({ revision: 1, isEnded: true, currentPlayerID: null, rated: false });
+    expect(done.turnDeadline).toBeUndefined();
+    expect(done.endReason).toBeUndefined();
+    expect(done.participants.map((p) => [p.status, p.outcome])).toEqual([["done", "won"], ["done", "lost"]]);
+    expect(decode(done.data!)).toEqual({
+      schemaVersion: 2, variant: "portes", targetWins: 1, startingPlayer: started.startingPlayer,
+      colorByPlayerID: { [a.id]: "W", [b.id]: "B" }, games: [{ plies: [], winnerRaw: "W", resigned: true }],
+    });
+    await fails(await resign(id, { gameIndex: 0 }, b), 409, "stale_revision", "gameIndex");
+    expect(await load(a, id)).toEqual(done);
+  });
+
+  it("keeps confirmed plies and dice across a live save, then rates an ordinary loss exactly once", async () => {
+    const { a, b, id } = await started();
+    const stub = env.MATCH_ROOM.getByName(id);
+    const first = await roll(a, id, 0, 0);
+    const game: [number, number][] = [[first.die1, first.die2]];
+    await ok(await write(a, id, "end-turn", 0, payload([game])), MatchSnapshot);
+    const second = await roll(b, id, 0, 1);
+    game.push([second.die1, second.die2]);
+    const confirmed = await ok(await write(b, id, "end-turn", 1, payload([game])), MatchSnapshot);
+    await runInDurableObject(stub, async (room: MatchRoom) => { room.now = () => confirmed.turnDeadline! - 1000; });
+    const plies = decode(confirmed.data!).games[0].plies;
+    await roll(a, id, 0, 2);
+    await roll(a, id, 1, 0); // A speculative opening roll from the old turn holder.
+    const preview = payload([game], {
+      future: "α",
+      games: [{ plies, extra: { note: "β" }, points: 2 }],
+      liveTurn: { gameIndex: 0, plyIndex: 2, seq: 1 },
+    });
+    await advertise(id, a);
+    const race = await Promise.all([
+      call("POST", `/v1/matches/${id}/save-turn`, { baseRevision: 2, data: preview }, a.token, capable),
+      resign(id, { gameIndex: 0 }, b),
+    ]);
+    const next = await ok(race[1], MatchSnapshot);
+    if (race[0].ok) {
+      expect(next.revision).toBe(4);
+      expect(decode(next.data!)).toMatchObject({ future: "α", games: [{ extra: { note: "β" } }, {}] });
+    } else {
+      await fails(race[0], 409, "not_your_turn");
+      expect(next.revision).toBe(3);
+    }
+    expect(next).toMatchObject({
+      currentPlayerID: b.id, isEnded: false, lastRoll: second, turnDeadline: confirmed.turnDeadline! - 1000 + TURN_TIMEOUT_MS,
+    });
+    const { games, liveTurn } = decode(next.data!);
+    expect(liveTurn).toBeUndefined();
+    expect(games[0]).toMatchObject({ plies, winnerRaw: "W", resigned: true });
+    expect(games[0]).not.toHaveProperty("points");
+    expect(games[1]).toEqual({ plies: [] });
+    expect(await roll(b, id, 1, 0)).toMatchObject({ player: "B" });
+    // The new turn holder has the current revision but cannot erase or
+    // rewrite the game that was settled by the opponent's resignation.
+    const saved = decode(next.data!);
+    await fails(await write(b, id, "save-turn", next.revision,
+      b64({ ...saved, games: [{ plies: [] }] })), 400, "bad_request");
+    await fails(await write(b, id, "save-turn", next.revision,
+      b64({ ...saved, games: [{ ...games[0], winnerRaw: "B" }, games[1]] })), 400, "bad_request");
+    await fails(await write(a, id, "save-turn", next.revision, preview), 409, "not_your_turn");
+    await fails(await resign(id, { gameIndex: 0 }, a), 409, "stale_revision");
+    await fails(await resign(id, { gameIndex: 0 }, b), 409, "stale_revision");
+
+    await call("POST", `/v1/matches/${id}/requests`, { data: b64({}) }, a.token);
+    const done = await ok(await resign(id, { gameIndex: 1 }, b), MatchSnapshot);
+    expect(done).toMatchObject({
+      isEnded: true, currentPlayerID: null, rated: true, requests: [], lastRoll: second,
+      takeback: { state: "none", done: 0 },
+    });
+    expect(done.turnDeadline).toBeUndefined();
+    expect(decode(done.data!).games).toEqual([games[0], { plies: [], winnerRaw: "W", resigned: true }]);
+    expect(done.participants.map((p) => [p.outcome, p.ratingChange?.delta])).toEqual([["won", 20], ["lost", -20]]);
+    expect(await indexRow(id, a.id)).toMatchObject({ state: "ended", outcome: "won" });
+    await fails(await resign(id, { gameIndex: 1 }, b), 409, "stale_revision");
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM match_ratings WHERE match_id = ?").bind(id).first("n")).toBe(2);
+  });
+
+  it("requires both clients to opt in on the waiting turn and allows legacy own-turn resignation", async () => {
+    const { a, b, id } = await started();
+    const preview = { "x-tavtav-client": "android/0.1.0", "x-tavtav-features": "takeback" };
+    await advertise(id, a, preview);
+    expect((await advertise(id, b)).canResignOutOfTurn).toBe(false);
+    await fails(await resign(id, { gameIndex: 0 }, b), 409, "not_your_turn");
+    expect((await advertise(id, a)).canResignOutOfTurn).toBe(false);
+    expect((await advertise(id, b)).canResignOutOfTurn).toBe(true);
+    await fails(await resign(id, { gameIndex: 0 }, b, preview), 409, "not_your_turn");
+    await advertise(id, a, {}); // returning headerless client revokes the seat's opt-in
+    const state = await advertise(id, b);
+    expect(state).toMatchObject({ canResignOutOfTurn: false, revision: 0, data: null });
+    await fails(await resign(id, { gameIndex: 0 }, b), 409, "not_your_turn");
+    expect(await ok(await resign(id, { gameIndex: 0 }, a, {}), MatchSnapshot)).toMatchObject({ revision: 1 });
+  });
+
+  it("uses the stored loser-start rule, clears pending takeback and rejects duplicate concessions", async () => {
+    const { a, b, id } = await started();
+    await runInDurableObject(env.MATCH_ROOM.getByName(id), async (_room: MatchRoom, state) => {
+      state.storage.sql.exec("UPDATE match SET starter_rule = 'loser' WHERE id = 1");
+    });
+    await advertise(id, b);
+    const first = await roll(a, id, 0, 0);
+    const data = payload([[[first.die1, first.die2]]]);
+    await ok(await write(a, id, "end-turn", 0, data), MatchSnapshot);
+    const asked = await ok(await call("POST", `/v1/matches/${id}/takeback`, { action: "ask" }, a.token), MatchSnapshot);
+    expect(asked.takeback).toMatchObject({ state: "asked" });
+    await call("POST", `/v1/matches/${id}/requests`, { data: b64({}) }, a.token);
+    await call("POST", `/v1/matches/${id}/requests`, { data: b64({}) }, b.token);
+    const results = await Promise.all([resign(id, { gameIndex: 0 }, a), resign(id, { gameIndex: 0 }, a)]);
+    const next = await ok(results.find((r) => r.ok)!, MatchSnapshot);
+    await fails(results.find((r) => !r.ok)!, 409, "stale_revision");
+    expect(next).toMatchObject({ currentPlayerID: a.id, starterRule: "loser", revision: 2, requests: [] });
+    expect(decode(next.data!)).toMatchObject({ loserStarts: true, games: [{ winnerRaw: "B", resigned: true }, { plies: [] }] });
+    expect((await load(b, id)).requests).toEqual([]);
+    await fails(await call("POST", `/v1/matches/${id}/takeback`, { action: "accept" }, b.token), 409, "takeback_unavailable");
+    await fails(await write(a, id, "save-turn", 1, data), 409, "stale_revision");
+  });
+
+  it("rejects a resignation after an ordinary write advances the game", async () => {
+    const { a, b, id } = await started();
+    const data = payload([[], []], { games: [{ plies: [], drawn: true }, { plies: [] }] });
+    await ok(await write(a, id, "end-turn", 0, data), MatchSnapshot);
+    await fails(await resign(id, { gameIndex: 0 }, b), 409, "stale_revision");
+    const next = await ok(await resign(id, { gameIndex: 1 }, b), MatchSnapshot);
+    expect(next).toMatchObject({ currentPlayerID: a.id, isEnded: false });
+    expect(decode(next.data!).games).toEqual([
+      { plies: [], drawn: true }, { plies: [], winnerRaw: "W", resigned: true }, { plies: [] },
+    ]);
   });
 });
 

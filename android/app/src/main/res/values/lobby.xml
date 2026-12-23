@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="lobby_active">"Active"</string>
+    <string name="lobby_finished">"Finished"</string>
+    <string name="lobby_no_finished">"No finished Portes matches yet."</string>
+    <string name="lobby_load_older">"Load older matches"</string>
+    <string name="lobby_open_finished">"Open finished match"</string>
     <string name="lobby_title">"Portes online"</string>
     <string name="lobby_signed_in">"Playing as %1$s"</string>
     <string name="lobby_back">"Back"</string>

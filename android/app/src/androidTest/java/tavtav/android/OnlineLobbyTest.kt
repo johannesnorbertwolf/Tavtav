@@ -55,15 +55,61 @@ class OnlineLobbyTest {
         ui.runOnIdle { assertTrue(api.writes.isEmpty()) }
     }
 
+    @Test fun finishedMatchesLoadOnDemandAndOpenThroughTheBoardCallback() {
+        val api = FakeLobbyApi()
+        var opened: String? = null
+        ui.setContent { MaterialTheme { OnlineLobby(api, account, onOpen = { opened = it }, onBack = {}) } }
+
+        text(R.string.lobby_active).assertIsSelected()
+        ui.runOnIdle { assertTrue(api.finishedReads.isEmpty()) }
+
+        text(R.string.lobby_finished).performClick().assertIsSelected()
+        text(R.string.lobby_no_finished).assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(listOf("matches?state=ended"), api.finishedReads)
+            assertNull(opened)
+        }
+
+        text(R.string.lobby_load_older).performClick()
+        ui.onNodeWithText("Alex").assertIsDisplayed()
+        text(R.string.lobby_open_finished).performClick()
+        ui.runOnIdle {
+            assertEquals(listOf("matches?state=ended", "matches?state=ended&cursor=100%7Em_new"), api.finishedReads)
+            assertEquals("m_finished", opened)
+            assertTrue(api.writes.isEmpty())
+        }
+
+        text(R.string.lobby_active).performClick().assertIsSelected()
+        text(R.string.lobby_join_iphone).assertIsDisplayed()
+        text(R.string.lobby_open_finished).assertDoesNotExist()
+    }
+
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private fun text(id: Int) = ui.onNodeWithText(context.getString(id))
     private val account = PlayerAccount("acc_me", "Sam", true, null)
 
     private class FakeLobbyApi(private val variant: String = "portes") : OnlineApi {
         val writes = mutableListOf<String>()
+        val finishedReads = mutableListOf<String>()
 
         override suspend fun get(path: String): JsonObject = when (path) {
             "matches?state=active" -> json("""{"matches":[],"nextCursor":null}""")
+            "matches?state=ended" -> {
+                finishedReads.add(path)
+                json("""
+                    {"matches":[{"matchID":"m_new","variant":"fevga","targetWins":1,"state":"ended",
+                     "opponent":{"playerID":"acc_alex","displayName":"Alex"},"outcome":"won","updatedAt":100}],
+                     "nextCursor":"100~m_new"}
+                """)
+            }
+            "matches?state=ended&cursor=100%7Em_new" -> {
+                finishedReads.add(path)
+                json("""
+                    {"matches":[{"matchID":"m_finished","variant":"portes","targetWins":2,"state":"ended",
+                     "opponent":{"playerID":"acc_alex","displayName":"Alex"},"outcome":"won",
+                     "updatedAt":1700000000000}],"nextCursor":null}
+                """)
+            }
             "invites/AB23CD" -> json("""
                 {"code":"AB23CD","variant":"$variant","targetWins":2,"status":"open","expiresAt":100,
                  "from":{"playerID":"acc_alex","displayName":"Alex"}}

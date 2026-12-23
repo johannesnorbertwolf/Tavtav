@@ -37,4 +37,9 @@
     <string name="live_next">Next game</string>
     <string name="live_win_game">%1$s won game %2$d</string>
     <string name="live_wait_start">Waiting for the other player to open the game.</string>
+    <string name="live_tap_dice">Tap the dice to roll</string>
+    <string name="live_sending">Sending move…</string>
+    <string name="live_review">Analysis and drills</string>
+    <string name="live_review_game">Game %1$d · Analysis and drills</string>
+    <string name="live_resign_wait">You can resign on your turn until your opponent updates.</string>
 </resources>

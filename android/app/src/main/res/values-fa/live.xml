@@ -37,4 +37,9 @@
     <string name="live_next">بازی بعدی</string>
     <string name="live_win_game">%1$s بازی %2$d را برد</string>
     <string name="live_wait_start">منتظر بمان تا حریفت بازی را باز کند.</string>
+    <string name="live_tap_dice">برای انداختن تاس، روی تاس‌ها بزنید</string>
+    <string name="live_sending">در حال ارسال حرکت…</string>
+    <string name="live_review">تحلیل و تمرین</string>
+    <string name="live_review_game">بازی %1$d · تحلیل و تمرین</string>
+    <string name="live_resign_wait">تا زمانی که حریفتان برنامه را به‌روزرسانی کند، می‌توانید در نوبت خودتان تسلیم شوید.</string>
 </resources>

@@ -121,6 +121,37 @@ class LobbyServiceTest {
             (runCatching { lobby.resume(match) }.exceptionOrNull() as LobbyFailure).messageRes)
     }
 
+    @Test fun finishedMatchesFilterUnplayedRowsAndReturnOnePageAtATime() = runBlocking {
+        val api = FakeLobbyApi().apply {
+            reads["matches?state=ended"] = json(
+                """{"matches":[
+                    ${row("m_fevga", "ended", variant = "fevga", extra = ""","outcome":"won"""")},
+                    ${row("m_active", "yourTurn")},
+                    ${row("m_declined", "ended", extra = ""","outcome":"won","challenge":{"status":"declined"}""")},
+                    ${row("m_unplayed", "ended", extra = ""","outcome":"none","endReason":"notPlayed"""")},
+                    ${row("m_empty", "ended", opponent = "null", extra = ""","outcome":"quit"""")},
+                    ${row("m_new", "ended", extra = ""","outcome":"won","updatedAt":1700000000000""")}
+                ],"nextCursor":"100~m_new"}""",
+            )
+        }
+        val lobby = LobbyService(api, "acc_me")
+        val first = lobby.finishedMatches()
+        assertEquals("100~m_new", first.nextCursor)
+        assertEquals(
+            LobbyMatch("m_new", LobbyFormat.SINGLE, "Alex", LobbyMatchStatus.FINISHED, null, 1700000000000L),
+            first.matches.single(),
+        )
+
+        api.reads["matches?state=ended&cursor=100%7Em_new"] = json(
+            """{"matches":[${row("m_older", "ended", extra = ""","outcome":"lost","challenge":{"status":"accepted"}""")}],
+                "nextCursor":null}""",
+        )
+        val older = lobby.finishedMatches(first.nextCursor)
+        assertEquals("m_older", older.matches.single().id)
+        assertNull(older.nextCursor)
+        assertTrue(api.writes.isEmpty())
+    }
+
     private fun preview(target: Int = 1, variant: String = "portes", status: String = "open",
                         inviter: String = "acc_alex") = json(
         """{"code":"AB23CD","from":{"playerID":"$inviter","displayName":"Alex"},"variant":"$variant",

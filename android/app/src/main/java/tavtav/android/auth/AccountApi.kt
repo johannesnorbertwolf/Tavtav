@@ -106,7 +106,7 @@ internal class StagingTransport(
         return Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("X-Tavtav-Client", client)
-            .header("X-Tavtav-Features", "takeback")
+            .header("X-Tavtav-Features", "takeback,resign-out-of-turn")
             .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
     }
 

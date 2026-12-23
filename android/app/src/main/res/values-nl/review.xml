@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_title">Partijanalyse</string>
+    <string name="review_both">Beide spelers</string>
+    <string name="review_mistakes_only">Alleen fouten</string>
+    <string name="review_no_mistakes">Geen fouten om te oefenen.</string>
+    <string name="review_no_turns">Geen beurten voor deze speler.</string>
+    <string name="review_empty">Deze partij heeft geen voltooide beurten.</string>
+    <string name="review_error">Deze partij kon niet worden geanalyseerd.</string>
+    <string name="review_progress">Partij analyseren (%1$d van %2$d beurten)…</string>
+    <string name="review_before">Vóór de zet</string>
+    <string name="review_played">Gespeelde zet</string>
+    <string name="review_best">Beste zet</string>
+    <string name="review_previous">Vorige</string>
+    <string name="review_next">Volgende</string>
+    <string name="review_browse_count">%1$d van %2$d</string>
+    <string name="review_sound">Degelijke zet</string>
+    <string name="review_inaccuracy">Onnauwkeurigheid</string>
+    <string name="review_mistake">Fout</string>
+    <string name="review_blunder">Grove fout</string>
+    <string name="review_loss">Verwacht puntenverlies: %1$.2f</string>
+    <string name="review_turn">Beurt %1$d · %2$s (%3$s) · Dobbelstenen: %4$d en %5$d</string>
+    <string name="review_practice">Fouten oefenen</string>
+    <string name="review_practice_count">Fouten oefenen (%1$d)</string>
+    <string name="review_method">De zetten worden vergeleken met de beste zet die het model op dit apparaat voor dezelfde worp vindt.</string>
+    <string name="review_exercise">Oefening %1$d van %2$d</string>
+    <string name="review_practice_complete">Oefeningen voltooid</string>
+    <string name="review_back_to_review">Terug naar de analyse</string>
+    <string name="review_solution_displayed">Beste zet wordt getoond</string>
+    <string name="review_grade_error">Deze zet kon niet worden beoordeeld.</string>
+    <string name="review_grade_best">Beste zet!</string>
+    <string name="review_grade_good">Goede zet!</string>
+    <string name="review_grade_close">Bijna! Probeer een betere zet te vinden.</string>
+    <string name="review_grade_try">Probeer een andere zet.</string>
+    <string name="review_ready_to_check">Je zet kan worden beoordeeld</string>
+    <string name="review_try_again">Opnieuw proberen</string>
+    <string name="review_show_solution">Toon beste zet</string>
+    <string name="review_skip">Overslaan</string>
+</resources>

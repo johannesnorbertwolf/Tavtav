@@ -86,6 +86,17 @@ describe("shared fixtures", () => {
     );
   });
 
+  it("a rated resignation shares the ordinary snapshot and Swift game-log shape", () => {
+    const snap = api.MatchSnapshot.parse(fixture("match-snapshot-rated.json"));
+    const payload = decodeBase64Json(snap.data!) as Record<string, unknown>;
+    expect(snap).toMatchObject({ isEnded: true, rated: true, currentPlayerID: null, starterRule: "loser" });
+    expect(payload).toMatchObject({
+      loserStarts: true,
+      games: [{ winnerRaw: "W" }, { plies: [], winnerRaw: "W", resigned: true }],
+    });
+    expect(payload).not.toHaveProperty("liveTurn");
+  });
+
   it("drops unknown keys and keeps absent optionals absent", () => {
     const snap = api.MatchSnapshot.parse(fixture("match-snapshot-new.json"));
     expect(snap).not.toHaveProperty("futureField");

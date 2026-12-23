@@ -63,7 +63,8 @@ same player. Pick a player name on each device.
    iPhone player. Enter the code, tap Check code, confirm the opponent and
    length, then tap Join game.
 3. Roll on either device. Confirm that both screens show the same dice
-   and mover. Select and deselect, drag a checker, undo and confirm a turn.
+   and mover. Select and deselect, drag a checker and undo a partial turn.
+   A completed turn is submitted automatically.
    Repeat in the other direction. Back returns to the lobby without resigning.
 4. For a second match, reverse the invitation and try Best of 3. Check the
    next starter, score, takeback before rolling and a dice strength change.
@@ -77,9 +78,19 @@ roll scores from the Portes model when weighting is active.
 
 Keep the local turn and Undo when the confirmed position, mover and roll
 are unchanged. After process death restore the confirmed board and the
-server roll. Clear any stale local preview. If Done loses its response,
+server roll. Clear any stale local preview. If a submission loses its response,
 read the authoritative snapshot before allowing another submission.
 Reject a saved screen route if the signed-in player changed.
+
+Each device uses its own Auto-roll preference. In online play the active
+player's dice roll after a short delay, unless a takeback is pending. Either
+player may manually tap the dice for an opening roll. A server-side
+resignation settles the current game for either player without writing the
+other player's unconfirmed moves.
+
+Finished Portes games can be reopened from the online lobby. Analysis
+replays confirmed turns with the bundled one-ply model and allows practice
+of either player's mistakes. The offline history opens the same analysis.
 
 ### Disposable Android opponent for staging
 

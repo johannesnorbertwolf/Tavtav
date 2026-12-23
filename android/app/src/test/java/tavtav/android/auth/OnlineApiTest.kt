@@ -167,7 +167,7 @@ class OnlineApiTest {
         assertEquals(path, request.path)
         assertEquals(bearer?.let { "Bearer $it" }, request.getHeader("Authorization"))
         assertEquals("android/0.1 (1)", request.getHeader("X-Tavtav-Client"))
-        assertEquals("takeback", request.getHeader("X-Tavtav-Features"))
+        assertEquals("takeback,resign-out-of-turn", request.getHeader("X-Tavtav-Features"))
         return request
     }
 

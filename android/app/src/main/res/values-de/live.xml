@@ -37,4 +37,9 @@
     <string name="live_next">Nächste Partie</string>
     <string name="live_win_game">%1$s hat Partie %2$d gewonnen</string>
     <string name="live_wait_start">Warten, bis dein Gegner die Partie öffnet.</string>
+    <string name="live_tap_dice">Zum Würfeln auf die Würfel tippen</string>
+    <string name="live_sending">Zug wird gesendet…</string>
+    <string name="live_review">Analyse und Übungen</string>
+    <string name="live_review_game">Spiel %1$d · Analyse und Übungen</string>
+    <string name="live_resign_wait">Du kannst aufgeben, wenn du am Zug bist, bis dein Gegenüber aktualisiert hat.</string>
 </resources>

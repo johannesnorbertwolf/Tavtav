@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import tavtav.portes.*
 import java.text.DateFormat
@@ -89,7 +90,7 @@ private fun StagingGame(accounts: AccountViewModel) {
     fun leaveBoard() { games.leave(); activeId = null }
     fun signIn() { leaveBoard(); lobby = false; accounts.open() }
     when {
-        !lobby -> GameScreen(offline, accounts::open)
+        !lobby -> GameScreen(offline, accounts::open, covered = accounts.visible)
         player == null || player.id != playerId -> {
             LaunchedEffect(playerId) {
                 if (player != null || !accounts.restoreOnline(playerId)) signIn()
@@ -99,7 +100,8 @@ private fun StagingGame(accounts: AccountViewModel) {
             val id = checkNotNull(activeId)
             LaunchedEffect(player.id, id) { games.open(accounts.online, player.id, id) }
             if (match?.id == id && match.playerId == player.id) {
-                OnlineBoard(match, offline.bearButton, ::leaveBoard, ::signIn)
+                OnlineBoard(match, offline.bearButton, ::leaveBoard, ::signIn,
+                    autoRoll = offline.autoRoll, changeAutoRoll = offline::changeAutoRoll)
             }
         }
         else -> OnlineLobby(accounts.online, player, onOpen = { activeId = it },
@@ -114,13 +116,25 @@ private fun StagingGame(accounts: AccountViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null) {
+internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null, covered: Boolean = false) {
     val state = vm.state
     var menu by rememberSaveable { mutableStateOf(false) }
     var games by rememberSaveable { mutableStateOf(false) }
     var newGame by rememberSaveable { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf(false) }
+    val playing = !covered && !menu && !games && !newGame && !review
+    LifecycleResumeEffect(vm, playing) {
+        vm.setPlaying(playing)
+        onPauseOrDispose { vm.setPlaying(false) }
+    }
     BackHandler(enabled = state.selected != null && !menu && !games && !newGame) {
         vm.clearSelection()
+    }
+    val finished = vm.finishedRecord
+    if (review && finished != null) {
+        BackHandler { review = false }
+        PortesReview(finished.starter, finished.plies, Side.WHITE, vm.bearButton) { review = false }
+        return
     }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth > maxHeight && maxWidth >= 540.dp
@@ -135,7 +149,7 @@ internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null) {
                     Header { menu = true }
                     Player(state, Side.BLACK)
                     Player(state, Side.WHITE)
-                    Controls(vm)
+                    Controls(vm) { review = true }
                 }
             }
         } else {
@@ -149,7 +163,7 @@ internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null) {
                 GameBoard(vm, Modifier.size(side))
                 Player(state, Side.WHITE)
                 Spacer(Modifier.height(8.dp))
-                Controls(vm)
+                Controls(vm) { review = true }
             }
         }
     }
@@ -183,6 +197,12 @@ internal fun GameScreen(vm: GameViewModel, openAccount: (() -> Unit)? = null) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.settings_bear_off), Modifier.weight(1f))
                     Switch(checked = vm.bearButton, onCheckedChange = null)
+                }
+                Row(Modifier.fillMaxWidth().toggleable(vm.autoRoll, role = Role.Switch,
+                    onValueChange = vm::changeAutoRoll).padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.settings_auto_roll), Modifier.weight(1f))
+                    Switch(checked = vm.autoRoll, onCheckedChange = null)
                 }
             }
         }
@@ -274,17 +294,17 @@ private fun GameBoard(vm: GameViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun Controls(vm: GameViewModel) {
+private fun Controls(vm: GameViewModel, review: () -> Unit) {
     val s = vm.state
     val status = when {
         s.finished -> if (s.position.winner == Side.WHITE) R.string.game_term_you_win else R.string.game_term_you_lost
         s.tumbling -> R.string.game_term_rolling
         s.opening -> R.string.game_term_opening_roll
         s.turn?.complete == true && s.turn.played.isEmpty() -> R.string.game_term_no_move
-        s.side == Side.BLACK -> R.string.game_term_computer_moving
-        s.canRoll -> R.string.game_term_your_turn
+        s.side == Side.BLACK || s.turn?.complete == true -> R.string.game_term_computer_moving
+        s.canRoll && !vm.autoRoll -> R.string.live_tap_dice
+        s.turn == null -> R.string.game_term_your_turn
         s.choices.isNotEmpty() -> R.string.game_term_choose_intermediate
-        s.turn?.complete == true -> R.string.game_term_done
         s.selected != null -> R.string.game_term_choose_destination
         else -> R.string.game_term_pick_checker
     }
@@ -310,15 +330,13 @@ private fun Controls(vm: GameViewModel) {
         if (s.finished) {
             Text(stringResource(if (s.position.points == 2) R.string.game_term_double_game_result
                 else R.string.game_term_single_game_result))
+            OutlinedButton(review, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(stringResource(R.string.live_review))
+            }
             Button(vm::newGame, Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                 Text(stringResource(R.string.game_term_play_again))
             }
-        } else if (s.turn == null || s.side == Side.BLACK) {
-            Button(vm::roll, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = s.canRoll) {
-                Text(stringResource(if (s.side == Side.BLACK) R.string.game_term_computer else R.string.roll_dice),
-                    fontSize = 17.sp)
-            }
-        } else {
+        } else if (s.side == Side.WHITE && s.turn?.complete == false) {
             if (vm.bearButton && s.bearSources.isNotEmpty()) {
                 val source = s.bearSource
                 val dark = isSystemInDarkTheme()
@@ -339,16 +357,9 @@ private fun Controls(vm: GameViewModel) {
                     Text(stringResource(R.string.game_term_bear_off), style = MaterialTheme.typography.labelLarge)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(vm::undo, Modifier.weight(1f).heightIn(min = 54.dp),
-                    enabled = s.turn.canUndo && !s.busy, contentPadding = PaddingValues(8.dp)) {
-                    Text(stringResource(R.string.game_term_undo), textAlign = TextAlign.Center)
-                }
-                Button(vm::confirm, Modifier.weight(1f).heightIn(min = 54.dp),
-                    enabled = s.turn.complete && !s.busy, contentPadding = PaddingValues(8.dp)) {
-                    Text(stringResource(if (s.turn.played.isEmpty() && s.turn.complete)
-                        R.string.pass_turn else R.string.game_term_done), textAlign = TextAlign.Center)
-                }
+            OutlinedButton(vm::undo, Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                enabled = s.turn.canUndo && !s.busy, contentPadding = PaddingValues(8.dp)) {
+                Text(stringResource(R.string.game_term_undo), textAlign = TextAlign.Center)
             }
         }
     }

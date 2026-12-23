@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="lobby_active">"Actief"</string>
+    <string name="lobby_finished">"Afgerond"</string>
+    <string name="lobby_no_finished">"Je hebt nog geen afgeronde Portes-wedstrijden."</string>
+    <string name="lobby_load_older">"Oudere wedstrijden laden"</string>
+    <string name="lobby_open_finished">"Afgeronde wedstrijd openen"</string>
     <string name="lobby_title">"Portes online"</string>
     <string name="lobby_signed_in">"Je speelt als %1$s"</string>
     <string name="lobby_back">"Terug"</string>

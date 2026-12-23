@@ -37,4 +37,9 @@
     <string name="live_next">Επόμενη παρτίδα</string>
     <string name="live_win_game">%1$s κέρδισε την παρτίδα %2$d</string>
     <string name="live_wait_start">Αναμονή μέχρι να ανοίξει την παρτίδα ο αντίπαλός σου.</string>
+    <string name="live_tap_dice">Πάτησε τα ζάρια για να ρίξεις</string>
+    <string name="live_sending">Αποστολή κίνησης…</string>
+    <string name="live_review">Ανάλυση και ασκήσεις</string>
+    <string name="live_review_game">Παρτίδα %1$d · Ανάλυση και ασκήσεις</string>
+    <string name="live_resign_wait">Μπορείς να παραιτηθείς στη σειρά σου μέχρι ο αντίπαλος να ενημερώσει την εφαρμογή.</string>
 </resources>

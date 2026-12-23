@@ -72,6 +72,8 @@ class OnlinePortesTest {
             assertFalse(white.canRoll)
             assertFalse(black.canRoll)
             val waiting = if (starter == "W") black else white
+            assertTrue(waiting.canResign)
+            assertFailsWith<IllegalStateException> { waiting.confirm() }
             assertTrue(waiting.gestures().isEmpty())
             assertFailsWith<IllegalStateException> { waiting.playGesture(whiteSteps) }
         }
@@ -375,6 +377,7 @@ internal fun onlinePortesSnapshot(
     blackId: String? = "sam",
     blackStatus: String = "active",
     updatedAt: Long = 1_000,
+    canResignOutOfTurn: Boolean = true,
 ): MatchSnapshot {
     fun seat(id: String?, side: String, status: String) = mapOf(
         "playerID" to id, "displayName" to id, "color" to side, "status" to status, "outcome" to "none",
@@ -387,6 +390,7 @@ internal fun onlinePortesSnapshot(
         "currentPlayerID" to current.takeUnless { ended }, "isEnded" to ended, "diceHandicap" to dice,
         "lastRoll" to roll, "requests" to emptyList<Any>(), "createdAt" to 1_000L, "updatedAt" to updatedAt,
         "starterRule" to "loser".takeIf { loserStarts },
+        "canResignOutOfTurn" to canResignOutOfTurn,
     )
     return MatchSnapshot.decode(snapshotJson.toJson(wire))
 }
