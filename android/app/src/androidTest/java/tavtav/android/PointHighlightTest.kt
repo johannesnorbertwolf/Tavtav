@@ -21,6 +21,15 @@ import kotlin.math.roundToInt
 class PointHighlightTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun eitherPlayerCanTapOpeningDice() {
+        var rolls = 0
+        val state = GameUi(side = Side.BLACK, localSide = Side.WHITE, opening = false, mayRoll = true)
+        ui.setContent { MaterialTheme { Board(state, {}, { _, _ -> }, { rolls++ }) } }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ui.onNodeWithContentDescription(context.getString(R.string.roll_dice)).performTouchInput { click() }
+        ui.runOnIdle { assertEquals(1, rolls) }
+    }
+
     @Test fun destinationsTraceTheTriangleAndKeepTheInteriorClear() {
         val turn = PortesTurn(Position.initial(), Side.WHITE, 2, 3)
         val state = mutableStateOf(GameUi(turn = turn.snapshot(), routes = turn.gestures(),
