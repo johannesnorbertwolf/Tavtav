@@ -326,6 +326,7 @@ export type Takeback = Infer<typeof Takeback>;
 
 /** Feature tokens a client lists in `X-Tavtav-Features` (comma separated). */
 export const FEATURES_HEADER = "x-tavtav-features";
+export const FEATURE_RESIGN_OUT_OF_TURN = "resign-out-of-turn";
 export const FEATURE_TAKEBACK = "takeback";
 
 /** OnlineMatchSnapshot plus the server-held state. */
@@ -362,6 +363,8 @@ export const MatchSnapshot = object({
    * If absent, the games alternate from `startingPlayer` (legacy matches).
    */
   starterRule: optional(literal("loser")),
+  /** Only true for a waiting player when both seats support out-of-turn resignation. */
+  canResignOutOfTurn: optional(bool()),
   /** #317: the take-back state; absent from servers/matches without it. */
   takeback: optional(Takeback),
 });
@@ -466,6 +469,10 @@ export type SendRequestRequest = Infer<typeof SendRequestRequest>;
 /** takeback body (#317): ask for the caller's last move back, or answer the opponent's ask. */
 export const TakebackRequest = object({ action: literal("ask", "accept", "decline") });
 export type TakebackRequest = Infer<typeof TakebackRequest>;
+
+/** resign body: concede the current game, identified by its zero-based index. */
+export const ResignRequest = object({ gameIndex: GameIndex });
+export type ResignRequest = Infer<typeof ResignRequest>;
 
 /** dice body: change the shared slider (OnlineDiceRequest semantics). */
 export const DiceChangeRequest = object({

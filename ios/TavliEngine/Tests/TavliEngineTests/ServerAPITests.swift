@@ -135,11 +135,16 @@ final class ServerAPITests: XCTestCase {
         XCTAssertEqual(snap.participants[1].colorValue, .black)
         XCTAssertNil(snap.lastRoll)
         XCTAssertEqual(snap.diceHandicap.online, .fair)
+        XCTAssertFalse(snap.onlineSnapshot.canResignOutOfTurn)
     }
 
     /// #281: ratings in the account, people, search, lobby and the rated match-over snapshot.
     func testRatings() throws {
         let rated = try decode(ServerAPI.MatchSnapshot.self, "match-snapshot-rated.json")
+        var capable = rated
+        capable.canResignOutOfTurn = true
+        XCTAssertTrue(capable.onlineSnapshot.canResignOutOfTurn)
+        XCTAssertTrue(ServerAPI.clientFeatures.split(separator: ",").contains("resign-out-of-turn"))
         XCTAssertEqual(rated.rated, true)
         XCTAssertEqual(rated.starterRule, "loser")
         XCTAssertTrue(rated.onlineSnapshot.loserStarts)

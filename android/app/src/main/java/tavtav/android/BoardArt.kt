@@ -35,22 +35,33 @@ private const val DIE_SIDE = 56f
 private fun caramel(dark: Boolean, light: Long, espresso: Long): Color =
     Color(0xFF000000L or (if (dark) espresso else light))
 
-private val pointTips = (0 until 12).flatMap { column ->
+private val pointTips = (1..24).map { point ->
+    val column = if (point <= 12) 12 - point else point - 13
     val barGap = if (column < 6) 0f else BAR
     val x = FRAME + (column + 0.5f) * POINT_WIDTH + barGap
     val y = FRAME + POINT_HEIGHT
-    listOf(Offset(x, y), Offset(x, BOARD_SIDE - y))
+    Offset(x, if (point <= 12) BOARD_SIDE - y else y)
 }
 
-private val pointOutlines = Path().apply {
+internal fun pointCenterX(point: Int) = pointTips[point - 1].x
+
+// Use the very same path for the board and its highlight. The full lane stays tappable.
+private val triangles = pointTips.map { tip ->
     val halfBase = POINT_WIDTH / 2f - 1.5f
-    for (tip in pointTips) {
+    Path().apply {
         val baseline = if (tip.y < BOARD_SIDE / 2f) FRAME else BOARD_SIDE - FRAME
         moveTo(tip.x - halfBase, baseline)
         lineTo(tip.x + halfBase, baseline)
         lineTo(tip.x, tip.y)
         close()
     }
+}
+
+private val pointOutlines = Path().apply { triangles.forEach { addPath(it) } }
+private val targetStroke = Stroke(width = 5f, join = StrokeJoin.Round)
+
+internal fun DrawScope.drawPointFrame(point: Int, tint: Color) {
+    drawPath(triangles[point - 1], tint, style = targetStroke)
 }
 
 internal fun DrawScope.drawTable(dark: Boolean) {

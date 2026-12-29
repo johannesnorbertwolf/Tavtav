@@ -9,6 +9,7 @@
     <string name="saved_note">Die aktuelle Partie bleibt in deinem Verlauf.</string>
     <string name="cancel">Abbrechen</string>
     <string name="settings_bear_off">Vom Brett</string>
+    <string name="settings_auto_roll">Automatisch würfeln</string>
     <string name="save_error">Deine Partie konnte nicht gespeichert werden.</string>
     <string name="retry">Erneut versuchen</string>
     <string name="play_computer">Gegen den Computer spielen</string>

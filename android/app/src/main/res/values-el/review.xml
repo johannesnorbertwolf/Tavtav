@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_title">Ανάλυση παρτίδας</string>
+    <string name="review_both">Και οι δύο παίκτες</string>
+    <string name="review_mistakes_only">Μόνο λάθη</string>
+    <string name="review_no_mistakes">Δεν υπάρχουν λάθη για εξάσκηση.</string>
+    <string name="review_no_turns">Δεν υπάρχουν κινήσεις για αυτόν τον παίκτη.</string>
+    <string name="review_empty">Η παρτίδα δεν έχει ολοκληρωμένες κινήσεις.</string>
+    <string name="review_error">Δεν ήταν δυνατή η ανάλυση της παρτίδας.</string>
+    <string name="review_progress">Ανάλυση παρτίδας (%1$d από %2$d κινήσεις)…</string>
+    <string name="review_before">Πριν από την κίνηση</string>
+    <string name="review_played">Κίνηση που παίχτηκε</string>
+    <string name="review_best">Καλύτερη κίνηση</string>
+    <string name="review_previous">Προηγούμενη</string>
+    <string name="review_next">Επόμενη</string>
+    <string name="review_browse_count">%1$d από %2$d</string>
+    <string name="review_sound">Σωστή κίνηση</string>
+    <string name="review_inaccuracy">Ανακρίβεια</string>
+    <string name="review_mistake">Λάθος</string>
+    <string name="review_blunder">Σοβαρό λάθος</string>
+    <string name="review_loss">Αναμενόμενη απώλεια πόντων: %1$.2f</string>
+    <string name="review_turn">Κίνηση %1$d · %2$s (%3$s) · Ζάρια: %4$d και %5$d</string>
+    <string name="review_practice">Εξάσκηση στα λάθη</string>
+    <string name="review_practice_count">Εξάσκηση στα λάθη (%1$d)</string>
+    <string name="review_method">Οι κινήσεις συγκρίνονται με την καλύτερη κίνηση που βρίσκει το μοντέλο στη συσκευή για την ίδια ζαριά.</string>
+    <string name="review_exercise">Άσκηση %1$d από %2$d</string>
+    <string name="review_practice_complete">Η εξάσκηση ολοκληρώθηκε</string>
+    <string name="review_back_to_review">Επιστροφή στην ανάλυση</string>
+    <string name="review_solution_displayed">Εμφανίζεται η καλύτερη κίνηση</string>
+    <string name="review_grade_error">Δεν ήταν δυνατή η αξιολόγηση της κίνησης.</string>
+    <string name="review_grade_best">Η καλύτερη κίνηση!</string>
+    <string name="review_grade_good">Καλή κίνηση!</string>
+    <string name="review_grade_close">Παραλίγο! Προσπάθησε να βρεις καλύτερη κίνηση.</string>
+    <string name="review_grade_try">Δοκίμασε άλλη κίνηση.</string>
+    <string name="review_ready_to_check">Η κίνηση είναι έτοιμη για αξιολόγηση</string>
+    <string name="review_try_again">Δοκίμασε ξανά</string>
+    <string name="review_show_solution">Δείξε την καλύτερη κίνηση</string>
+    <string name="review_skip">Παράλειψη</string>
+</resources>

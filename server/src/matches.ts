@@ -16,6 +16,7 @@ import {
   type MatchListResponse,
   type MatchSummary,
   QuitRequest,
+  ResignRequest,
   RollRequest,
   SendRequestRequest,
   TakebackRequest,
@@ -61,8 +62,8 @@ function room(rc: RouteContext) {
 }
 
 /** The caller's `X-Tavtav-Features` (#317), passed to the room so it knows what the seat's app can do. */
-function features(rc: RouteContext): string | undefined {
-  return rc.request.headers.get(FEATURES_HEADER) ?? undefined;
+function features(rc: RouteContext): string {
+  return rc.request.headers.get(FEATURES_HEADER) ?? "";
 }
 
 function unwrap<T>(result: RoomResult<T>): T {
@@ -373,6 +374,15 @@ export async function takebackMatch(rc: RouteContext): Promise<Response> {
   return json(unwrap(await room(rc).takeback(auth.accountID, req.action, features(rc))));
 }
 
+/** POST /v1/matches/{id}/resign: concede a game from either turn. */
+export async function resignMatch(rc: RouteContext): Promise<Response> {
+  const auth = caller(rc);
+  const req = await readJson(rc.request, ResignRequest);
+  const snap = unwrap(await room(rc).resign(auth.accountID, req.gameIndex, features(rc)));
+  notify(rc, pushesAfter(snap.isEnded ? "endMatch" : "endTurn", auth.accountID, snap));
+  return json(snap);
+}
+
 export async function changeDice(rc: RouteContext): Promise<Response> {
   const auth = caller(rc);
   const req = await readJson(rc.request, DiceChangeRequest);
@@ -395,7 +405,7 @@ export async function matchSocket(rc: RouteContext): Promise<Response> {
   headers.delete("authorization");
   headers.set("x-tavtav-account", auth.accountID);
   headers.set("x-tavtav-token-exp", String(auth.expiresAt ?? 0));
-  headers.set(FEATURES_HEADER, features(rc) ?? "");
+  headers.set(FEATURES_HEADER, features(rc));
   return room(rc).fetch(new Request(rc.request.url, { method: "GET", headers }));
 }
 

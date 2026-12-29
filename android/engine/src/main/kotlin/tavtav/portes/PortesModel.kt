@@ -59,6 +59,16 @@ class PortesModel internal constructor(bytes: ByteArray) {
             Candidate(play, score)
         }
 
+    /** Swift HandicapDice order. A pass leaves the opponent on roll on this board. */
+    fun rollValues(position: Position, side: Side): List<Double> {
+        val pass by lazy { 1.0 - value(encodePortes(position, side.opponent)) }
+        return (1..6).flatMap { first ->
+            (first..6).map { second ->
+                evaluateMoves(position, side, first, second).maxOfOrNull { it.score } ?: pass
+            }
+        }
+    }
+
     /** Keep the first candidate on ties. A forced pass has no play. */
     fun bestMove(position: Position, side: Side, die1: Int, die2: Int): Play? =
         evaluateMoves(position, side, die1, die2).maxByOrNull { it.score }?.play

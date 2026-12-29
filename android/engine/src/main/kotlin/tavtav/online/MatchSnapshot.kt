@@ -26,6 +26,7 @@ class MatchSnapshot private constructor(
     val endReason: String?,
     val rated: Boolean?,
     val starterRule: String?,
+    val canResignOutOfTurn: Boolean,
     val takeback: Takeback?,
 ) {
     companion object {
@@ -65,6 +66,7 @@ class MatchSnapshot private constructor(
                     endReason = optionalString("endReason"),
                     rated = optional("rated")?.booleanValue("rated"),
                     starterRule = optionalString("starterRule"),
+                    canResignOutOfTurn = optional("canResignOutOfTurn")?.booleanValue("canResignOutOfTurn") ?: false,
                     takeback = optionalObject("takeback")?.let {
                         Takeback(it.string("state"), it.int("done", 0..Int.MAX_VALUE))
                     },

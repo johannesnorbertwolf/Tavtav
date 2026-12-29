@@ -4,7 +4,10 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import tavtav.online.GameLog
 import tavtav.online.MatchPayload as Payload
+import tavtav.online.MatchRoll
+import tavtav.online.OnlinePortes
 import tavtav.online.Ply
+import tavtav.online.onlinePortesSnapshot
 import tavtav.online.replayPortes
 import java.io.File
 import kotlin.random.Random
@@ -184,15 +187,18 @@ class WireReplayTest {
         assertEquals(0, live.plyIndex)
         assertEquals("W", live.player)
         assertEquals(9, live.seq)
-        val turn = PortesTurn(Position.initial(), Side.WHITE, live.die1, live.die2)
-        for ((from, to) in live.halfMoves) turn.play(Step(from, to))
-        turn.play(Step(1, 4))
-        assertTrue(turn.complete)
-        val ply = Ply(live.die1, live.die2, turn.played.map { listOf(it.from, it.to) },
-            weighted = series.diceHandicap?.whiteLevel)
-        val updated = series.copy(games = listOf(series.games.first(), GameLog(listOf(ply))), liveTurn = null)
-        assertEquals(turn.position, updated.replayPortes())
-        directory.resolve("kotlin-series.json").writeText(updated.encode())
+        val roll = MatchRoll(1, 0, "W", live.die1, live.die2, series.diceHandicap?.whiteLevel, null, 2_000)
+        val snapshot = onlinePortesSnapshot(series, roll = roll)
+        val waiting = OnlinePortes("sam").apply { apply(snapshot) }
+        assertEquals(listOf(Step(1, 5)), waiting.turn?.played)
+        val mover = OnlinePortes("alex").apply { apply(snapshot) }
+        assertEquals(Position.initial(), mover.position)
+        mover.playGesture(listOf(Step(1, 5)))
+        mover.playGesture(listOf(Step(1, 4)))
+        val write = mover.confirm()
+        assertEquals("end-turn", write.op)
+        assertEquals(mover.position, write.payload.replayPortes())
+        directory.resolve("kotlin-series.json").writeText(write.payload.encode())
     }
 
     private fun assertSameJson(original: String, returned: String) {

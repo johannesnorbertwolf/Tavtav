@@ -9,6 +9,7 @@
     <string name="saved_note">بازی فعلی در تاریخچه‌ات می‌ماند.</string>
     <string name="cancel">لغو</string>
     <string name="settings_bear_off">دکمهٔ بیرون بردن</string>
+    <string name="settings_auto_roll">ریختن خودکار تاس</string>
     <string name="save_error">بازی‌ات ذخیره نشد.</string>
     <string name="retry">تلاش دوباره</string>
     <string name="play_computer">بازی با کامپیوتر</string>

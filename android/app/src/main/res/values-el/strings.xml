@@ -9,6 +9,7 @@
     <string name="saved_note">Η τρέχουσα παρτίδα θα παραμείνει στο ιστορικό σου.</string>
     <string name="cancel">Άκυρο</string>
     <string name="settings_bear_off">Κουμπί μαζέματος</string>
+    <string name="settings_auto_roll">Αυτόματη ζαριά</string>
     <string name="save_error">Δεν ήταν δυνατή η αποθήκευση της παρτίδας σου.</string>
     <string name="retry">Δοκίμασε ξανά</string>
     <string name="play_computer">Παίξε με Υπολογιστή</string>

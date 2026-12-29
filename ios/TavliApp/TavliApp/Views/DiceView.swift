@@ -222,14 +222,18 @@ struct BoardDiceView: View {
 
     private func roll() {
         guard canRoll, !tumbling else { return }
+        if session.remoteRoller != nil {
+            // Server dice start their own tumble immediately.
+            if rollsForOpponent { session.rollForRemoteMover() } else { session.roll() }
+            return
+        }
         withAnimation(.easeInOut(duration: 0.09).repeatCount(4, autoreverses: false)) {
             spin += 360
             tumbling = true
         }
-        let forOpponent = rollsForOpponent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
             tumbling = false
-            if forOpponent { session.rollForRemoteMover() } else { session.roll() }
+            session.roll()
         }
     }
 

@@ -157,7 +157,7 @@ public struct ServerMatchError: Error, LocalizedError, Equatable {
 // MARK: - Service
 
 @MainActor
-public final class ServerMatchService: OnlineServerDiceService {
+public final class ServerMatchService: OnlineServerDiceService, OnlineGameResignationService {
     /// Gets the open match's events (snapshots via `receive`, requests via `receiveRequest`).
     public weak var controller: OnlineMatchController?
     /// Every newer snapshot this service learns of from the server (lobby refresh).
@@ -219,8 +219,7 @@ public final class ServerMatchService: OnlineServerDiceService {
     /// `GET /v1/matches/{id}`, cached.
     public func loadSnapshot(matchID: String) async throws -> ServerAPI.MatchSnapshot {
         let snap = try await fetch(matchID)
-        store(snap)
-        return snap
+        return store(snap)
     }
 
     /// `POST /v1/matches/{id}/decline`.
@@ -386,6 +385,7 @@ public final class ServerMatchService: OnlineServerDiceService {
         socket?.close()
         socket = nil
         isSocketConnected = false
+        controller?.setAutoRollConnectionReady(false)
         if !keepWatching { watchedMatchID = nil }
     }
 
@@ -431,9 +431,11 @@ public final class ServerMatchService: OnlineServerDiceService {
                 guard let self, let snap = try? await self.fetch(matchID),
                       generation == self.socketGeneration else { return }
                 self.deliver(snap)
+                self.controller?.setAutoRollConnectionReady(true)
             }
         case .match(_, let snap):
             deliver(snap)
+            if isSocketConnected { controller?.setAutoRollConnectionReady(true) }
         case .request(let matchID, let request):
             controller?.receiveRequest(matchID: matchID, data: request.data)
         case .hand(let matchID, let playerID, let hand):
@@ -451,6 +453,7 @@ public final class ServerMatchService: OnlineServerDiceService {
         guard generation == socketGeneration else { return }
         socket = nil
         isSocketConnected = false
+        controller?.setAutoRollConnectionReady(false)
         // 4403 not a participant / 4410 gone: no point reconnecting.
         if code == 4403 || code == 4410 { return }
         scheduleReconnect(generation, immediately: code == 4401)
@@ -480,7 +483,7 @@ public final class ServerMatchService: OnlineServerDiceService {
             heldEvents[id] = snap
             return
         }
-        if let cached = cache[id], snap.revision < cached.revision || snap == cached { return }
+        if let cached = cache[id], isOlder(snap, than: cached) || snap == cached { return }
         cache[id] = snap
         onMatchChanged?(snap)
         controller?.receive(snap.onlineSnapshot)
@@ -524,8 +527,7 @@ public final class ServerMatchService: OnlineServerDiceService {
             do {
                 let snap: ServerAPI.MatchSnapshot = try await self.call("POST", self.path(matchID, "accept"),
                                                                         body: Optional<Int>.none)
-                self.store(snap)
-                completion(snap.onlineSnapshot, nil)
+                completion(self.store(snap).onlineSnapshot, nil)
             } catch {
                 completion(nil, self.wrap(error))
             }
@@ -572,8 +574,20 @@ public final class ServerMatchService: OnlineServerDiceService {
                 let wire: ServerAPI.TakebackRequest.Action = action == .ask ? .ask : (action == .accept ? .accept : .decline)
                 let snap: ServerAPI.MatchSnapshot = try await self.call(
                     "POST", self.path(matchID, "takeback"), body: ServerAPI.TakebackRequest(action: wire))
-                self.store(snap)
-                completion(snap.onlineSnapshot, nil)
+                completion(self.store(snap).onlineSnapshot, nil)
+            } catch {
+                completion(nil, self.wrap(error))
+            }
+        }
+    }
+
+    func resign(matchID: String, gameIndex: Int, completion: @escaping OnlineSnapshotCompletion) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let snap: ServerAPI.MatchSnapshot = try await self.call(
+                    "POST", self.path(matchID, "resign"), body: ServerAPI.ResignRequest(gameIndex: gameIndex))
+                completion(self.store(snap).onlineSnapshot, nil)
             } catch {
                 completion(nil, self.wrap(error))
             }
@@ -641,8 +655,13 @@ public final class ServerMatchService: OnlineServerDiceService {
     /// and the server's log is not ahead of ours; anything else goes to the controller.
     private func write(_ matchID: String, op: String, data: Data, outcome: ServerAPI.EndMatchRequest.Outcome?,
                        retryStale: Bool) async throws -> ServerAPI.MatchSnapshot {
-        let base: Int
-        if let cached = cache[matchID] { base = cached.revision } else { base = try await loadSnapshot(matchID: matchID).revision }
+        let cached: ServerAPI.MatchSnapshot
+        if let snapshot = cache[matchID] { cached = snapshot }
+        else { cached = try await loadSnapshot(matchID: matchID) }
+        guard !cached.isEnded, !Self.conflictsWithServer(cached.data, proposed: data) else {
+            throw AuthError.server(code: "stale_revision", status: 409)
+        }
+        let base = cached.revision
         do {
             let snap: ServerAPI.MatchSnapshot
             switch op {
@@ -657,21 +676,32 @@ public final class ServerMatchService: OnlineServerDiceService {
             }
             store(snap)
             return snap
-        } catch let error as AuthError where error.serverCode == .staleRevision && retryStale {
-            let fresh = try await loadSnapshot(matchID: matchID)
-            guard fresh.currentPlayerID == localPlayerID, !fresh.isEnded,
-                  !Self.isAhead(fresh.data, of: data) else { throw error }
+        } catch let error as AuthError where error.serverCode == .staleRevision
+            || error.serverCode == .matchEnded || error.serverCode == .notYourTurn {
+            guard retryStale, let fresh = try? await fetch(matchID) else { throw error }
+            guard error.serverCode == .staleRevision, fresh.currentPlayerID == localPlayerID,
+                  !fresh.isEnded, !Self.conflictsWithServer(fresh.data, proposed: data) else {
+                // Queue the newer game/result for the controller even if the socket
+                // event was missed. Caching here would hide the event on write completion.
+                deliver(fresh)
+                throw error
+            }
+            store(fresh)
             return try await write(matchID, op: op, data: data, outcome: outcome, retryStale: false)
         }
     }
 
-    /// The server's payload has more of the match than ours (games, then plies).
-    static func isAhead(_ server: Data?, of ours: Data) -> Bool {
+    /// Two writes can both advance to the same game with different results for the
+    /// previous one. Preserve committed results even when the log lengths match.
+    static func conflictsWithServer(_ server: Data?, proposed ours: Data) -> Bool {
         guard let server, let theirs = try? OnlineMatchPayload.decoded(from: server),
               let mine = try? OnlineMatchPayload.decoded(from: ours) else { return false }
         let a = (theirs.games.count, theirs.games.last?.plies.count ?? 0)
         let b = (mine.games.count, mine.games.last?.plies.count ?? 0)
-        return a > b
+        if a > b { return true }
+        return zip(theirs.games, mine.games).contains { committed, proposed in
+            committed.isComplete && committed != proposed
+        }
     }
 
     // MARK: Helpers
@@ -693,10 +723,16 @@ public final class ServerMatchService: OnlineServerDiceService {
     }
 
     /// Keep the newest snapshot (a late answer never replaces a newer revision).
-    private func store(_ snap: ServerAPI.MatchSnapshot) {
-        if let cached = cache[snap.matchID], cached.revision > snap.revision { return }
+    @discardableResult
+    private func store(_ snap: ServerAPI.MatchSnapshot) -> ServerAPI.MatchSnapshot {
+        if let cached = cache[snap.matchID], isOlder(snap, than: cached) { return cached }
         cache[snap.matchID] = snap
         onMatchChanged?(snap)
+        return snap
+    }
+
+    private func isOlder(_ snap: ServerAPI.MatchSnapshot, than cached: ServerAPI.MatchSnapshot) -> Bool {
+        (snap.revision, snap.updatedAt) < (cached.revision, cached.updatedAt)
     }
 
     private func wrap(_ error: Error) -> Error {

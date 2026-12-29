@@ -16,8 +16,12 @@ on:
       environment:
         description: Environment to deploy (production only from main)
         type: choice
-        options: [production, staging]
+        options: [production, staging, staging-test-player]
         default: production
+      invitation_digest:
+        description: Public digest from the Android staging fixture (only for staging-test-player)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -34,7 +38,29 @@ defaults:
     working-directory: server
 
 jobs:
+  staging-test-player:
+    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'staging-test-player'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 5
+    concurrency: { group: deploy-staging, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Create one new staging player with a 10-minute invitation
+        env:
+          INVITATION_DIGEST: ${{ inputs.invitation_digest }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/staging-test-player.mjs
+
   test:
+    if: inputs.environment != 'staging-test-player'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,7 +80,7 @@ jobs:
     needs: test
     if: >-
       github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging' && !inputs.invitation_digest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency: { group: deploy-staging, cancel-in-progress: false }
@@ -96,7 +122,7 @@ jobs:
   deploy-production:
     needs: test
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.environment == 'production' &&
+      github.event_name == 'workflow_dispatch' && inputs.environment == 'production' && !inputs.invitation_digest &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

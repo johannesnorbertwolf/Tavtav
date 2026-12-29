@@ -9,6 +9,7 @@
     <string name="saved_note">Your current game will stay in your history.</string>
     <string name="cancel">Cancel</string>
     <string name="settings_bear_off">Bear-off button</string>
+    <string name="settings_auto_roll">Auto-roll</string>
     <string name="save_error">Couldn\'t save your game.</string>
     <string name="retry">Retry</string>
     <string name="play_computer">Play the computer</string>

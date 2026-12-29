@@ -62,9 +62,6 @@ struct GameView: View {
         var onBack: () -> Void
         var turnDeadline: Int64? = nil
         var timeoutResult: String? = nil
-        /// Give up the current game only (the match goes on): on the local turn.
-        var canResignGame: Bool = false
-        var onResignGame: () -> Void = {}
         /// The match controller, for the shared weighted-dice tag (#272); `nil` = no tag.
         var controller: OnlineMatchController? = nil
         /// #281: the opponent's rating (beside the variant line) and the match-over line
@@ -173,6 +170,7 @@ struct GameView: View {
     @State private var surrenderingColor: TavliEngine.Color? = nil
     /// Online: confirm before giving up the current game.
     @State private var showResignGameConfirm = false
+    @State private var resignGameIndex: Int?
     @State private var surrenderChanceLine: String? = nil
     /// What the open confirmation says resigning costs (#349); passed to `surrender`
     /// so the price shown is the price recorded.
@@ -180,6 +178,8 @@ struct GameView: View {
 
     /// Drives the settings sheet (#77).
     @State private var showSettings = false
+    @State private var showOnlineDiceSettings = false
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Live settings (#77), bound here so the chrome reacts immediately to changes.
     @AppStorage(SettingsKey.autoRoll) private var autoRoll = true
@@ -195,12 +195,26 @@ struct GameView: View {
 
     /// Whether the local player may touch the board: always offline, only on the
     /// local player's turn online (#134).
-    private var boardInteractive: Bool { online.map { $0.isLocalTurn && !$0.isMatchOver } ?? true }
+    private var boardInteractive: Bool { online.map { $0.isLocalTurn && onlineBoardAvailable } ?? true }
     /// Online, the opponent's turn: either player may roll a game's first roll (the session
     /// checks the rest, `canRollForRemoteMover`).
     private var rollsForOpponent: Bool {
         guard let online else { return false }
-        return !online.isLocalTurn && !online.isMatchOver
+        return !online.isLocalTurn && onlineBoardAvailable
+    }
+
+    private var onlineBoardAvailable: Bool {
+        guard let online else { return false }
+        return scenePhase == .active && !online.isMatchOver && !session.isTerminal
+            && online.timeoutResult == nil && !showMatchOverlay && online.takeback != .incoming
+            && online.controller?.isResigningGame != true
+            && !showHistory && !showSettings && !showOnlineDiceSettings && !showReview
+            && !showReviewGamePicker && !showResignGameConfirm
+    }
+
+    private var onlineAutoRollTurn: OnlineMatchController.AutoRollTurn? {
+        guard autoRoll, onlineBoardAvailable else { return nil }
+        return online?.controller?.autoRollTurn(for: session)
     }
 
     /// Whether the match transition / match-over overlay should show (#145). Online
@@ -274,7 +288,8 @@ struct GameView: View {
     }
 
     private var gameBody: some View {
-        GeometryReader { proxy in
+        let autoRollTurn = onlineAutoRollTurn
+        return GeometryReader { proxy in
             let landscape = proxy.size.width >= proxy.size.height
             let layout = ChromeLayout(proxy)
             ZStack {
@@ -437,6 +452,13 @@ struct GameView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .sheet(isPresented: $showOnlineDiceSettings) {
+                if let online, let controller = online.controller {
+                    OnlineDiceSheet(controller: controller, opponentName: online.opponentName, rating: online.rating)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
+            }
             // Review is the only post-game analysis entry (#130); the drill is
             // launched from inside review (reusing its precomputed analysis) rather
             // than as a parallel top-level choice.
@@ -487,7 +509,10 @@ struct GameView: View {
             // game saved (resumable) and returns to the tournament.
             .alert("Resign this game?", isPresented: $showResignGameConfirm) {
                 Button("Keep playing", role: .cancel) {}
-                Button("Resign game", role: .destructive) { online?.onResignGame() }
+                Button("Resign game", role: .destructive) {
+                    guard scenePhase == .active, online?.timeoutResult == nil, let resignGameIndex else { return }
+                    online?.controller?.resignGame(gameIndex: resignGameIndex)
+                }
             } message: {
                 let opponent = online?.opponentName ?? ""
                 if let match, match.state.score(for: match.localColor.opponent) + 1 < match.state.targetWins {
@@ -546,8 +571,11 @@ struct GameView: View {
             }
             // Auto-roll (#116): keep the session in sync. When enabled mid-game
             // while awaiting a human roll, `start()` fires the roll immediately.
-            // Offline only (#134): online players tap to roll their own dice and the
-            // opponent's arrive over the wire, so the online session ignores it.
+            // The online board owns a cancellable delay for its server rolls.
+            .task(id: autoRollTurn) {
+                guard let autoRollTurn else { return }
+                await online?.controller?.autoRoll(autoRollTurn)
+            }
             .onAppear { if online == nil { session.autoRoll = autoRoll } }
             .onChange(of: autoRoll) { _, on in
                 guard online == nil else { return }
@@ -771,7 +799,7 @@ struct GameView: View {
             Spacer(minLength: 0)
             if !session.isTerminal && !(online?.isMatchOver ?? false) {
                 if let online {
-                    resignGameButton(enabled: online.canResignGame)
+                    resignGameButton()
                     if online.isLocalTurn { ControlsView(session: session) }
                 } else {
                     if !session.isFinishing {
@@ -796,7 +824,7 @@ struct GameView: View {
     private func handicapTag(compact: Bool) -> some View {
         if let online, let controller = online.controller {
             OnlineDiceTagButton(controller: controller, opponentName: online.opponentName,
-                                compact: compact, rating: online.rating)
+                                compact: compact, onOpen: { showOnlineDiceSettings = true })
         } else {
             HandicapTagButton(session: session, compact: compact)
         }
@@ -814,12 +842,22 @@ struct GameView: View {
 
     // Portrait: one organized bar (#101) — navigation/actions leading, borne-off
     // counters trailing. The turn status lives down by the board, not here.
-    private func resignGameButton(enabled: Bool) -> some View {
-        Button(role: .destructive) { showResignGameConfirm = true } label: {
-            Label("Resign game", systemImage: "flag.fill")
+    private func resignGameButton(compact: Bool = false) -> some View {
+        Button(role: .destructive) {
+            guard onlineBoardAvailable, let index = online?.controller?.resignationGameIndex else { return }
+            resignGameIndex = index
+            showResignGameConfirm = true
+        } label: {
+            if compact {
+                Image(systemName: "flag.fill")
+            } else {
+                Label("Resign game", systemImage: "flag.fill")
+            }
         }
         .buttonStyle(ChromeButton(role: .destructive))
-        .disabled(!enabled)
+        .accessibilityLabel("Resign game")
+        .accessibilityIdentifier("resignOnlineGame")
+        .disabled(!onlineBoardAvailable || online?.controller?.canResignGame != true)
     }
 
     private var portraitTopBar: some View {
@@ -831,8 +869,8 @@ struct GameView: View {
             handicapTag(compact: true)   // only in a handicap game (#148) / always online (#272)
             fairDiceNote                 // #282, online before the first roll
             if !session.isTerminal && !(online?.isMatchOver ?? false) {
-                if let online {
-                    resignGameButton(enabled: online.canResignGame)
+                if online != nil {
+                    resignGameButton()
                 } else {
                     if !session.isFinishing {
                         SaveButton(action: presentSaveDialog)
@@ -908,7 +946,7 @@ struct GameView: View {
         }
     }
 
-    /// Navigation as icons + a "more" menu (Save / Resign or Leave, history, Settings,
+    /// Navigation as icons + a "more" menu (offline Save / Resign, history, Settings,
     /// debug), borne-off counters trailing. Every target stays ≥ 44 pt. Settings lives in
     /// the menu (#236) so a handicap game's tag and two-digit counters fit a 13 mini.
     private var compactNavBar: some View {
@@ -918,32 +956,26 @@ struct GameView: View {
             }
             gameMenu
             handicapTag(compact: true)   // only in a handicap game (#148) / always online (#272)
+            if let online, !online.isMatchOver, !session.isTerminal { resignGameButton(compact: true) }
             Spacer(minLength: 8)
             BorneOffView(session: session, color: .white, compact: true)
             BorneOffView(session: session, color: .black, compact: true)
         }
     }
 
-    /// Save / Resign (offline) or Leave (online), plus move history, Settings and the
+    /// Save / Resign (offline), plus move history, Settings and the
     /// debug pane — the actions the iPad shows as separate buttons.
     private var gameMenu: some View {
         Menu {
-            if !session.isTerminal && !session.isFinishing && !(online?.isMatchOver ?? false) {
-                if let online {
-                    Button(role: .destructive) { showResignGameConfirm = true } label: {
-                        Label("Resign game", systemImage: "flag.fill")
-                    }
-                    .disabled(!online.canResignGame)
-                } else {
-                    Button(action: presentSaveDialog) {
-                        Label("Save", systemImage: "square.and.arrow.down")
-                    }
-                    Button(role: .destructive, action: onSurrenderTapped) {
-                        Label("Resign", systemImage: "flag.fill")
-                    }
-                    Button(action: onFinishTapped) {
-                        Label("Finish for me", systemImage: "forward.end.fill")
-                    }
+            if online == nil && !session.isTerminal && !session.isFinishing {
+                Button(action: presentSaveDialog) {
+                    Label("Save", systemImage: "square.and.arrow.down")
+                }
+                Button(role: .destructive, action: onSurrenderTapped) {
+                    Label("Resign", systemImage: "flag.fill")
+                }
+                Button(action: onFinishTapped) {
+                    Label("Finish for me", systemImage: "forward.end.fill")
                 }
             }
             Button { showHistory = true } label: {
@@ -1264,7 +1296,7 @@ private struct TurnIndicatorView: View {
 
     /// Subtitle while a roll is awaited. `nil` suppresses the label (auto-roll:
     /// dice fire immediately so a "tap" prompt would flash misleadingly). Reads the
-    /// session's own flag — an online session never auto-rolls (#134); the
+    /// session's own flag — online, keep the prompt for tapping during the delay. The
     /// `@AppStorage` binding just re-renders this when the setting flips.
     private var diceSubtitle: String? {
         _ = autoRoll

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_play">Online spielen</string>
+    <string name="live_back">Zurück zu den Online-Partien</string>
+    <string name="live_wait">Warten auf %1$s</string>
+    <string name="live_other">Gegner</string>
+    <string name="live_loading">Partie wird geöffnet…</string>
+    <string name="live_offline">Verbindung wird wiederhergestellt…</string>
+    <string name="live_failed">Die Partie konnte nicht aktualisiert werden. Versuch es erneut.</string>
+    <string name="live_changed">Die Partie hat sich geändert. Das Brett ist jetzt auf dem neuesten Stand.</string>
+    <string name="live_expired">Erneut anmelden</string>
+    <string name="live_ended">Match beendet</string>
+    <string name="live_not_played">Kein Ergebnis</string>
+    <string name="live_timeout">Zeit abgelaufen</string>
+    <string name="live_score">Partie %1$d · %2$d–%3$d</string>
+    <string name="live_resign">Aufgeben</string>
+    <string name="live_resign_title">Diese Partie aufgeben?</string>
+    <string name="live_resign_body">Dein Gegner bekommt einen Punkt. Wenn das Match weitergeht, spielst du die nächste Partie.</string>
+    <string name="live_takeback">Zugrücknahme anfragen</string>
+    <string name="live_asked">Zugrücknahme angefragt</string>
+    <string name="live_declined">Zugrücknahme abgelehnt</string>
+    <string name="live_incoming">Darf %1$s den letzten Zug wiederholen?</string>
+    <string name="live_yes">Erlauben</string>
+    <string name="live_no">Ablehnen</string>
+    <string name="live_weight">Gewichtete Würfel</string>
+    <string name="live_fair">Faire Würfel</string>
+    <string name="live_level">%1$s · Stufe %2$d</string>
+    <string name="live_apply">Übernehmen</string>
+    <string name="live_you_start">Zum Start würfeln</string>
+    <string name="live_rated">Spielstärke %1$d (%2$+d)</string>
+    <string name="live_rival_roll">%1$s würfelt</string>
+    <string name="live_problem">Dieses Match konnte nicht geöffnet werden.</string>
+    <string name="live_more">Matchoptionen</string>
+    <string name="live_undo_request">Möchtest du deinen letzten Zug wiederholen?</string>
+    <string name="live_undo_note">Wenn dein Gegner zustimmt, spielst du mit demselben Wurf.</string>
+    <string name="live_ask">Anfragen</string>
+    <string name="live_next">Nächste Partie</string>
+    <string name="live_win_game">%1$s hat Partie %2$d gewonnen</string>
+    <string name="live_wait_start">Warten, bis dein Gegner die Partie öffnet.</string>
+    <string name="live_tap_dice">Zum Würfeln auf die Würfel tippen</string>
+    <string name="live_sending">Zug wird gesendet…</string>
+    <string name="live_review">Analyse und Übungen</string>
+    <string name="live_review_game">Spiel %1$d · Analyse und Übungen</string>
+    <string name="live_resign_wait">Du kannst aufgeben, wenn du am Zug bist, bis dein Gegenüber aktualisiert hat.</string>
+</resources>

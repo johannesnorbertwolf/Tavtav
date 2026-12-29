@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_play">Play online</string>
+    <string name="live_back">Back to online games</string>
+    <string name="live_wait">Waiting for %1$s</string>
+    <string name="live_other">Opponent</string>
+    <string name="live_loading">Opening game…</string>
+    <string name="live_offline">Reconnecting…</string>
+    <string name="live_failed">Couldn’t update the game. Try again.</string>
+    <string name="live_changed">The game changed. The board is up to date.</string>
+    <string name="live_expired">Sign in again</string>
+    <string name="live_ended">Match finished</string>
+    <string name="live_not_played">No result</string>
+    <string name="live_timeout">Time ran out</string>
+    <string name="live_score">Game %1$d · %2$d–%3$d</string>
+    <string name="live_resign">Resign</string>
+    <string name="live_resign_title">Resign this game?</string>
+    <string name="live_resign_body">Your opponent gets one point. If the match continues, you’ll play the next game.</string>
+    <string name="live_takeback">Ask to take back</string>
+    <string name="live_asked">Takeback requested</string>
+    <string name="live_declined">Takeback declined</string>
+    <string name="live_incoming">Let %1$s replay their last turn?</string>
+    <string name="live_yes">Allow</string>
+    <string name="live_no">Decline</string>
+    <string name="live_weight">Weighted dice</string>
+    <string name="live_fair">Fair dice</string>
+    <string name="live_level">%1$s · Level %2$d</string>
+    <string name="live_apply">Apply</string>
+    <string name="live_you_start">Roll to begin</string>
+    <string name="live_rated">Rating %1$d (%2$+d)</string>
+    <string name="live_rival_roll">%1$s rolls</string>
+    <string name="live_problem">This match can’t be opened.</string>
+    <string name="live_more">Match options</string>
+    <string name="live_undo_request">Ask to replay your last turn?</string>
+    <string name="live_undo_note">If your opponent accepts, you’ll use the same dice.</string>
+    <string name="live_ask">Ask</string>
+    <string name="live_next">Next game</string>
+    <string name="live_win_game">%1$s won game %2$d</string>
+    <string name="live_wait_start">Waiting for the other player to open the game.</string>
+    <string name="live_tap_dice">Tap the dice to roll</string>
+    <string name="live_sending">Sending move…</string>
+    <string name="live_review">Analysis and drills</string>
+    <string name="live_review_game">Game %1$d · Analysis and drills</string>
+    <string name="live_resign_wait">You can resign on your turn until your opponent updates.</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_title">Spielanalyse</string>
+    <string name="review_both">Beide Spieler</string>
+    <string name="review_mistakes_only">Nur Fehler</string>
+    <string name="review_no_mistakes">Keine Fehler zum Üben.</string>
+    <string name="review_no_turns">Keine Züge für diesen Spieler.</string>
+    <string name="review_empty">Diese Partie enthält keine abgeschlossenen Züge.</string>
+    <string name="review_error">Diese Partie konnte nicht analysiert werden.</string>
+    <string name="review_progress">Partie wird analysiert (%1$d von %2$d Zügen) …</string>
+    <string name="review_before">Vor dem Zug</string>
+    <string name="review_played">Gespielter Zug</string>
+    <string name="review_best">Bester Zug</string>
+    <string name="review_previous">Zurück</string>
+    <string name="review_next">Weiter</string>
+    <string name="review_browse_count">%1$d von %2$d</string>
+    <string name="review_sound">Solider Zug</string>
+    <string name="review_inaccuracy">Ungenauigkeit</string>
+    <string name="review_mistake">Fehler</string>
+    <string name="review_blunder">Grober Fehler</string>
+    <string name="review_loss">Erwarteter Punktverlust: %1$.2f</string>
+    <string name="review_turn">Zug %1$d · %2$s (%3$s) · Würfel: %4$d und %5$d</string>
+    <string name="review_practice">Fehler üben</string>
+    <string name="review_practice_count">Fehler üben (%1$d)</string>
+    <string name="review_method">Die Züge werden mit dem besten Zug verglichen, den das Modell auf dem Gerät für denselben Wurf ermittelt.</string>
+    <string name="review_exercise">Übung %1$d von %2$d</string>
+    <string name="review_practice_complete">Übungen abgeschlossen</string>
+    <string name="review_back_to_review">Zurück zur Analyse</string>
+    <string name="review_solution_displayed">Bester Zug angezeigt</string>
+    <string name="review_grade_error">Dieser Zug konnte nicht bewertet werden.</string>
+    <string name="review_grade_best">Bester Zug!</string>
+    <string name="review_grade_good">Guter Zug!</string>
+    <string name="review_grade_close">Fast! Versuch, einen besseren Zug zu finden.</string>
+    <string name="review_grade_try">Versuch einen anderen Zug.</string>
+    <string name="review_ready_to_check">Dein Zug kann jetzt bewertet werden</string>
+    <string name="review_try_again">Erneut versuchen</string>
+    <string name="review_show_solution">Besten Zug zeigen</string>
+    <string name="review_skip">Überspringen</string>
+</resources>
