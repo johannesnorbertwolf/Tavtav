@@ -302,7 +302,10 @@ describe("online turn deadline", () => {
     expect(snap.turnDeadline).toBeUndefined();
     const opened = await load(a, id);
     const due = opened.turnDeadline!;
-    expect(due - opened.updatedAt).toBe(TURN_TIMEOUT_MS);
+    // The timestamp and deadline are sampled separately, so a millisecond may
+    // elapse between them without changing the one-hour timeout policy.
+    expect(due - opened.updatedAt).toBeGreaterThanOrEqual(TURN_TIMEOUT_MS);
+    expect(due - opened.updatedAt).toBeLessThanOrEqual(TURN_TIMEOUT_MS + 100);
     const stub = env.MATCH_ROOM.getByName(id);
     const now = async (ms: number) => runInDurableObject(stub, async (room: MatchRoom) => { room.now = () => ms; });
     await now(due - 1000);
@@ -640,8 +643,10 @@ describe("lobby list", () => {
 });
 
 describe("WebSocket", () => {
-  async function socket(p: Player, id: string) {
-    const res = await call("GET", `/v1/matches/${id}/socket`, undefined, p.token, { upgrade: "websocket" });
+  async function socket(p: Player, id: string, features?: string) {
+    const res = await call("GET", `/v1/matches/${id}/socket`, undefined, p.token, {
+      upgrade: "websocket", ...(features ? { "x-tavtav-features": features } : {}),
+    });
     expect(res.status).toBe(101);
     const ws = res.webSocket!;
     const messages: ServerMessage[] = [];
@@ -657,6 +662,16 @@ describe("WebSocket", () => {
   }
 
   const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it("updates a waiting player's resignation availability when the other client connects", async () => {
+    const { a, b, id } = await started();
+    const waiting = await socket(b, id, "takeback,resign-out-of-turn");
+    const mover = await socket(a, id, "takeback,resign-out-of-turn");
+    await expect.poll(() => waiting.messages.some(m => m.type === "match" && m.match.canResignOutOfTurn === true))
+      .toBe(true);
+    waiting.ws.close();
+    mover.ws.close();
+  });
 
   it("says hello, pushes rolls, match events and requests (to the recipient only)", async () => {
     const { a, b, id } = await started();

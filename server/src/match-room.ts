@@ -1402,6 +1402,12 @@ export class MatchRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [accountID]);
     server.serializeAttachment({ accountID, exp, resignOutOfTurn: features.split(",").some(s => s.trim() === FEATURE_RESIGN_OUT_OF_TURN) } satisfies SocketTag);
     server.send(JSON.stringify({ type: "hello", matchID: m.match_id, revision: m.revision, serverTime: this.now() }));
+    // Connecting another app may change whether an out-of-turn resignation is
+    // supported. Refresh connected capable clients immediately so a waiting
+    // player need not wait for a later move or polling interval.
+    if (this.ctx.getWebSockets().some(ws => (ws.deserializeAttachment() as SocketTag | null)?.resignOutOfTurn)) {
+      this.broadcast("turnSaved");
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
