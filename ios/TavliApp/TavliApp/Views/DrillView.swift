@@ -1024,13 +1024,12 @@ private struct DrillCard: View {
         .buttonStyle(.plain)
     }
 
-    /// The glossary popover opens below the card; the App Store scene (#351) opens it above,
-    /// where the scrolled phone card leaves room.
-    private var termArrowEdge: Edge {
-        #if DEBUG
-        if ScreenshotScenes.glossaryTerm != nil { return .bottom }
-        #endif
-        return .top
+    /// Let the system choose the side with room instead of forcing the glossary below
+    /// the card (which is often at the bottom of the phone screen).
+    private var termArrowEdge: Edge? {
+        if #available(iOS 18.1, *) { return nil }
+        // Older SwiftUI versions default to .top for a nil edge. Prefer above the card.
+        return .bottom
     }
 
     private func explainCard<C: View>(@ViewBuilder _ content: () -> C) -> some View {

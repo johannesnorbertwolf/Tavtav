@@ -93,6 +93,7 @@ struct GlossaryPopover: View {
         .padding(16)
         .presentationCompactAdaptation(.popover)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("glossaryDefinition")
     }
 }
 

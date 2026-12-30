@@ -876,7 +876,7 @@ The **drill** board (`DrillCard.board`) shows, over the live
   all five languages, that every rule has its own text per language, and runs it over real
   explanations (about half of all explanation lines contain a term).
 - **Drill.** `DrillCard.explainCard` shows one `GlossaryPopover` via `.popover(item:)` on the card
-  (anchored to the card, arrow on top). Hit areas: a link's box is its line (`lineSpacing(5)`),
+  (anchored to the card; the system can choose any arrow edge on iOS 18.1+, above the card on older versions). Hit areas: a link's box is its line (`lineSpacing(5)`),
   so ~25 pt tall — comfortable for a fingertip but not 44 pt; use the Glossary page for lookups
   at leisure.
 - **Glossary page.** Settings → Help → Glossary (`GlossarySettingsRow` → `GlossaryView`, a sheet):
