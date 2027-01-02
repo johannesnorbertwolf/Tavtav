@@ -1,0 +1,61 @@
+# Android · Portes engine
+
+This is the Kotlin engine for #372. The Android screen, persistence and
+device build are still open.
+
+Under ADR-0002, each game, preview and drill owns an independent Kotlin
+`PortesTurn`. A single coordinator serializes gestures and Undo. Call
+`snapshot()` on attachment and after each accepted action to get the board,
+roll, legal steps, remaining dice choices and undo availability together.
+The snapshot is for display. It does not carry the full gesture history
+needed for restoring a terminated process.
+
+## Offline opponent
+
+Under ADR-0003, `./gradlew :engine:jar` packages the existing float32
+`ExplainerNet_portes.bin` from the repository. Building and running the engine
+requires neither Python nor an external inference runtime. Load
+`PortesModel.load()` once on a worker thread and reuse it across games.
+`evaluateMoves(position, side, die1, die2)` scores distinct results in
+search order. `bestMove` returns the first highest-scoring play or null
+for a pass or finished game. Apply its steps to the turn in order.
+
+For a nonterminal position after a play, encode the opponent on roll,
+apply the three ReLU layers and sigmoid output, and subtract the value
+from one. A terminal win scores 0.75 for one point or 1.0 for two. This
+is one-ply search. Device validation is still required. The optional
+LiteRT experiment is in the backlog under #379.
+
+## Run locally
+
+Use a JDK (tested with Android Studio's JBR 25), the Gradle wrapper and the
+repository Python environment with PyTorch, NumPy and PyYAML. Set `PYTHON`
+to the interpreter path if it is outside the root `.venv`. The first Gradle
+run downloads the build dependencies.
+
+```sh
+cd android
+./gradlew :engine:test
+# On macOS with Swift
+./tools/replay_exchange.sh
+```
+
+The JVM tests generate the existing Python Portes corpus without Core ML.
+They compare the search paths in order, final positions, scores and encodings.
+The separate interactive tests exercise the steps a player can actually make,
+including both orders through an occupied point, partial undo and hits.
+
+The model fixture generator checks the export byte for byte against the
+configured Portes checkpoint. The tests compare the bundled evaluator with
+Python on fixed positions and complete rolls, including a near tie. Scores
+must agree within 0.000002 and selected moves must match exactly. A seeded
+game also plays the model's choices through the interactive turn engine.
+
+The exchange script generates a complete game on each side, checks every ply
+on the other side and compares both returned payloads. It also exchanges two
+in-progress games that reach the same position by different legal paths.
+On the 2–3 roll, playing 5→8 first puts two checkers on point 8. Playing
+8→10 first leaves it empty. Both engines undo and replay each of the two
+gestures and compare all 13 snapshots from setup through the final landing.
+Both returned match records must preserve the order played. Kotlin's wire
+types live only in tests. No account, server connection or simulator is needed.
