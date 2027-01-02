@@ -28,5 +28,6 @@ Tavtav is a free, open-source Tavli game for iPhone and iPad. Play **Plakoto, Fe
 - **iOS:** The [setup script](ios/TavliApp/setup.sh) prepares Core ML assets and generates the Xcode project from [`project.yml`](ios/TavliApp/project.yml). It expects model checkpoints referenced by the repository config; check the script before running it on a fresh checkout. See the [Swift engine reference](ios/REFERENCE.md) for engine details.
 - **Server:** With Node.js 20 or newer, run `cd server && npm ci && npm test`. The [server workflow](.github/workflows/server.yml) shows how the backend is checked and deployed.
 - **Game rules:** See [the rules notes](rules.md).
+- **Architecture:** See the [decision log](docs/decisions.md) and [Android delivery plan](docs/android-kickoff.md).
 
 [AGPL-3.0 license](LICENSE).
